@@ -18,9 +18,15 @@ if (!apiUrl) {
   process.exit(1);
 }
 
+const facebookAppId = (process.env.FACEBOOK_APP_ID ?? '').trim();
+if (!facebookAppId) {
+  console.warn('Chưa có FACEBOOK_APP_ID: đăng nhập bằng Facebook sẽ không hoạt động.');
+}
+
 const content = `// File tự sinh từ .env bởi scripts/generate-env.js, không sửa tay.
 export const environment = {
   apiUrl: ${JSON.stringify(apiUrl)},
+  facebookAppId: ${JSON.stringify(facebookAppId)},
 };
 `;
 

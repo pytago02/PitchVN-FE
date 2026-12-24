@@ -28,8 +28,11 @@ import {
 } from './mock-pitch-data';
 import { PitchDetailPopupComponent } from '../../shared/components/pitch-detail-popup/pitch-detail-popup.component';
 import { HttpClient, HttpClientModule } from '@angular/common/http';
-import { ProvinceService } from '../../services/provinces/province-service';
+import { ProvinceService, Province, District } from '../../services/provinces/province-service';
 import { PitchService } from '../../services/pitch/pitch.service';
+import { AuthService } from '../../services/auth/auth.service';
+import { Router } from '@angular/router';
+import { MasterData, MasterDataService } from '../../services/master-data/master-data.service';
 
 @Component({
   selector: 'app-pitch-finder',
@@ -157,13 +160,38 @@ export class PitchFinderComponent implements OnInit, AfterViewInit, OnDestroy {
   private startX = 0;
   private startScrollLeft = 0;
 
-  constructor(private messageService: MessageService, private http: HttpClient, private ngZone: NgZone, private cdr: ChangeDetectorRef, private provinceService: ProvinceService, private pitchService: PitchService) { }
+  constructor(
+    private messageService: MessageService,
+    private http: HttpClient,
+    private ngZone: NgZone,
+    private cdr: ChangeDetectorRef,
+    private provinceService: ProvinceService,
+    private pitchService: PitchService,
+    private masterDataService: MasterDataService,
+    private router: Router,
+    public authService: AuthService
+  ) { }
 
   ngOnInit() {
     this.initDates();
     this.fetchProvinces();
     this.fetchUserLocation();
+    this.loadFacilities();
     this.loadPitches();
+  }
+
+  private loadFacilities() {
+    this.masterDataService.getFacilities().subscribe({
+      next: (facilities: MasterData[]) => {
+        if (facilities.length > 0) {
+          this.facilitiesList = facilities.map(facility => ({
+            id: facility.id,
+            name: facility.name,
+            icon: this.getFacilityIconByCode(facility.code),
+          }));
+        }
+      },
+    });
   }
 
   loadPitches() {
@@ -198,7 +226,7 @@ export class PitchFinderComponent implements OnInit, AfterViewInit, OnDestroy {
             images: images,
             rating: p['rating'] || 4.0,
             reviewCount: 0,
-            facilities: p['facilities'] || ['wifi', 'parking', 'water'],
+            facilities: Array.isArray(facilities) ? facilities : [],
             lat: p['lat'] || 21.028511,
             lng: p['lng'] || 105.804817,
             phone: p['phone'] || '0123456789',
@@ -703,6 +731,11 @@ export class PitchFinderComponent implements OnInit, AfterViewInit, OnDestroy {
 
   // ── Booking Flow ──────────────────────────────────────────
   proceedToBooking() {
+    if (!this.authService.currentUserValue) {
+      this.authService.promptLogin();
+      return;
+    }
+    
     if (!this.selectedPitch || !this.selectedSubPitch) {
       this.messageService.add({
         severity: 'warn',
@@ -855,5 +888,9 @@ export class PitchFinderComponent implements OnInit, AfterViewInit, OnDestroy {
   getFacilityIcon(id: string): string {
     const f = this.facilitiesList.find((item) => item.id === id);
     return f ? f.icon : 'pi pi-check';
+  }
+
+  private getFacilityIconByCode(code: string): string {
+    return ALL_FACILITIES.find(facility => facility.id === code)?.icon ?? 'pi pi-check-circle';
   }
 }
