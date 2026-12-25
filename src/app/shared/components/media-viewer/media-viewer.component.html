@@ -1,0 +1,38 @@
+@if (postId(); as id) {
+<div class="viewer" role="dialog" aria-modal="true" aria-label="Ảnh của bài viết">
+  <div class="stage" (click)="close()">
+    @if (imageUrl()) {
+    <img [src]="imageUrl()" alt="Ảnh {{ index() + 1 }} trên {{ total() }}" (click)="$event.stopPropagation()" />
+    }
+
+    <button #closeBtn type="button" class="round-btn close" aria-label="Đóng" (click)="$event.stopPropagation(); close()">
+      <svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18" /></svg>
+    </button>
+
+    @if (panelAvailable()) {
+    <button type="button" class="round-btn toggle" [attr.aria-label]="panelOpen() ? 'Ẩn bình luận' : 'Hiện bình luận'"
+      [attr.aria-expanded]="panelOpen()" (click)="$event.stopPropagation(); panelOpen.set(!panelOpen())">
+      <svg viewBox="0 0 24 24" [class.flipped]="!panelOpen()"><path d="M9 5l7 7-7 7" /></svg>
+    </button>
+    }
+
+    @if (total() > 1) {
+    <button type="button" class="round-btn prev" aria-label="Ảnh trước" [disabled]="index() === 0"
+      (click)="$event.stopPropagation(); step(-1)">
+      <svg viewBox="0 0 24 24"><path d="M20 12H4M11 5l-7 7 7 7" /></svg>
+    </button>
+    <button type="button" class="round-btn next" aria-label="Ảnh sau" [disabled]="index() === total() - 1"
+      (click)="$event.stopPropagation(); step(1)">
+      <svg viewBox="0 0 24 24"><path d="M4 12h16M13 5l7 7-7 7" /></svg>
+    </button>
+    }
+  </div>
+
+  @if (panelAvailable()) {
+  <!-- Ẩn bằng CSS để giữ nội dung đang gõ -->
+  <aside class="panel" [hidden]="!panelOpen()">
+    <app-post-detail [embeddedPostId]="id" (postLoaded)="onPostLoaded($event)" />
+  </aside>
+  }
+</div>
+}

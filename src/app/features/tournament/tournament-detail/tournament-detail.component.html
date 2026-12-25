@@ -34,7 +34,7 @@
         <h1 class="display-3xl text-white">{{ t.name }}</h1>
         <div class="org-info mt-3">
           <img [src]="t.organizer.avatar" [alt]="t.organizer.name" class="org-avatar" />
-          <span class="body-base text-white">Được tổ chức bởi <strong>{{ t.organizer.name }}</strong></span>
+          <span class="body-base text-white">Được tổ chức bởi <a class="name-link" [routerLink]="userLink(t.organizer.id)"><strong>{{ t.organizer.name }}</strong></a></span>
         </div>
       </div>
     </div>

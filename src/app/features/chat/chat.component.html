@@ -113,7 +113,7 @@
                 }
               </div>
               <div class="user-meta">
-                <span class="heading-lg text-primary">{{ selectedConversation()!.name }}</span>
+                <a class="heading-lg text-primary name-link" [routerLink]="userLink(selectedConversation()!.userId)">{{ selectedConversation()!.name }}</a>
                 <span class="status-text caption-xs text-tertiary">
                   {{ selectedConversation()!.status === 'online' ? 'Đang hoạt động' : selectedConversation()!.status }}
                 </span>

@@ -1,4 +1,5 @@
 .threads-layout {
+  --sidebar-width: 260px;
   display: flex;
   min-height: 100vh;
   background-color: var(--surface-bg);
@@ -10,18 +11,60 @@
   top: 0;
   left: 0;
   bottom: 0;
-  width: 260px;
+  width: var(--sidebar-width);
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  padding: 24px;
-  border-right: 1px solid var(--border-color);
+  padding: 20px 16px 24px;
   background-color: var(--surface-bg);
   z-index: 100;
 }
 
+.sidebar-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 4px 0 8px;
+  margin-bottom: 24px;
+}
+
 .logo {
-  margin-bottom: 32px;
+  cursor: pointer;
+}
+
+.logo img {
+  display: block;
+  width: 150px;
+}
+
+.more-menu-trigger {
+  display: flex;
+  padding: 6px;
+  background: none;
+  border: none;
+  border-radius: 8px;
+  color: var(--text-primary);
+  cursor: pointer;
+}
+
+.more-menu-trigger:hover {
+  background-color: var(--nav-item-hover-bg);
+}
+
+.new-post-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 10px;
+  border-radius: 20px;
+  background-color: var(--text-primary);
+  color: var(--surface-bg);
+  text-decoration: none;
+}
+
+.new-post-btn span {
+  font-weight: 600;
 }
 
 .nav-menu {
@@ -33,16 +76,18 @@
 .nav-item {
   display: flex;
   align-items: center;
-  gap: 16px;
-  padding: 12px 16px;
-  border-radius: 12px;
+  gap: 12px;
+  padding: 6px 10px;
+  border-radius: 8px;
   text-decoration: none;
-  color: var(--nav-item-color);
+  color: var(--text-primary);
   font-weight: 500;
   transition: all 0.15s ease;
 }
 
 .nav-item svg {
+  width: 20px;
+  height: 20px;
   fill: currentColor;
   flex-shrink: 0;
   transition:
@@ -85,10 +130,10 @@
 /* Main Content */
 .main-content {
   flex: 1;
-  margin-left: 260px; /* Nhường chỗ cho sidebar */
+  margin-left: var(--sidebar-width); /* Nhường chỗ cho sidebar */
   display: flex;
   justify-content: center;
-  width: calc(100% - 260px);
+  width: calc(100% - var(--sidebar-width));
 }
 
 /* Bottom Tab Bar (Mobile) */
@@ -98,8 +143,11 @@
 
 /* Mobile (< 1024px, Threads thường thu gọn thành top/bottom ở kích thước nhỏ) */
 @media screen and (max-width: 1023px) {
+  .threads-layout {
+    --sidebar-width: 80px;
+  }
+
   .sidebar {
-    width: 80px;
     padding: 24px 12px;
   }
 
@@ -114,16 +162,16 @@
     padding: 16px;
   }
 
-  .logo {
-    margin-left: 0;
-    display: flex;
-    justify-content: center;
+  .sidebar-header {
+    flex-direction: column;
+    gap: 12px;
+    padding: 0;
   }
 
-  .main-content {
-    margin-left: 80px;
-    width: calc(100% - 80px);
+  .logo img {
+    width: 56px;
   }
+
 }
 
 /* Mobile (< 768px) */

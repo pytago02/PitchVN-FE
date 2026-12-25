@@ -1,31 +1,44 @@
-import { Component, OnInit, ChangeDetectorRef } from '@angular/core';
+import { HttpErrorResponse } from '@angular/common/http';
+import { EMPTY, catchError, map, of } from 'rxjs';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { toFeedPost, withEditedPost } from '../../shared/utils/post-mapper';
+import { Component, EventEmitter, Input, OnInit, Output, ChangeDetectorRef } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { ActivatedRoute, Router } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { Location } from '@angular/common';
 import { PostCardComponent } from '../../shared/components/post-card/post-card.component';
 import { MOCK_FEED, MOCK_FOLLOWING_FEED, MOCK_REPLIES, Post, Reply } from '../feed/mock-feed-data';
 
+import { FeedAsideComponent } from '../feed/feed-aside/feed-aside.component';
+import { avatarFor, relativeTime, userLink } from '../../shared/utils/post-display';
 import { DialogModule } from 'primeng/dialog';
-import { ToastModule } from 'primeng/toast';
 import { MessageService, SharedModule } from 'primeng/api';
 import { SkeletonModule } from 'primeng/skeleton';
 
 import { PostService } from '../../services/post/post.service';
 import { UserService } from '../../services/user/user.service';
 import { PostInteractionService } from '../../services/postinteraction/postinteraction.service';
+import { buildCommentTree, CommentNode, countComments } from '../../services/postinteraction/comment-tree';
 import { AuthService } from '../../services/auth/auth.service';
+import { RepostService } from '../../services/repost/repost.service';
 import { User } from '../../models/user.model';
 
 @Component({
   selector: 'app-post-detail',
   standalone: true,
-  imports: [CommonModule, FormsModule, PostCardComponent, DialogModule, ToastModule, SharedModule, SkeletonModule],
-  providers: [MessageService],
+  imports: [CommonModule, FormsModule, RouterLink, FeedAsideComponent, PostCardComponent, DialogModule, SharedModule, SkeletonModule],
   templateUrl: './post-detail.component.html',
   styleUrls: ['./post-detail.component.css'],
+  host: { '[class.embedded]': '!!embeddedPostId' },
 })
 export class PostDetailComponent implements OnInit {
+  /** Đặt khi nhúng vào trình xem ảnh: tải bài này thay vì bài trên URL, bỏ tiêu đề, ảnh và cột phải. */
+  @Input() embeddedPostId?: string;
+  /** Phát bài viết sau khi tải xong, null nếu không tải được. */
+  @Output() postLoaded = new EventEmitter<Post | null>();
+
+  readonly userLink = userLink;
   post: Post | undefined;
   replies: Reply[] = [];
   parentPostId: string | null = null;
@@ -45,7 +58,6 @@ export class PostDetailComponent implements OnInit {
 
   // ── Expanded nested replies ────────────────────────────────
   expandedReplies: Set<string> = new Set();
-  nestedReplies: Record<string, Reply[]> = {};
 
   // ── Activity Modal Data ────────────────────────────────────
   activityStats = {
@@ -71,121 +83,204 @@ export class PostDetailComponent implements OnInit {
     private userService: UserService,
     private postInteractionService: PostInteractionService,
     private authService: AuthService,
+    private repostService: RepostService,
     private cdr: ChangeDetectorRef
-  ) {}
+  ) {
+    this.postService.updated.pipe(takeUntilDestroyed()).subscribe(({ id, edit }) => {
+      if (this.post) [this.post] = withEditedPost([this.post], id, edit);
+      this.cdr.markForCheck();
+    });
+    this.postInteractionService.changed.pipe(takeUntilDestroyed()).subscribe(() => {
+      if (this.post) this.loadReplies(this.post.id.toString());
+    });
+    this.postService.deleted.pipe(takeUntilDestroyed()).subscribe(id => this.onPostDeleted(id));
+  }
 
   isLoading = true;
+  private userMap = new Map<string, User>();
+  private repliesLoadedFor?: string;
+  readonly maxAutoExpanded = 3;
 
   ngOnInit() {
+    if (this.embeddedPostId) {
+      this.loadPost(this.embeddedPostId);
+      return;
+    }
     this.route.paramMap.subscribe((params) => {
       const id = params.get('id');
-      if (id) {
-        this.isLoading = true;
-        
-        // Use forkJoin or nested subscribes to get users, post, and replies
-        this.userService.getAll().subscribe({
-          next: (users) => {
-            const userMap = new Map<string, User>();
-            users.forEach(u => userMap.set(u.id!, u));
+      if (id) this.loadPost(id);
+    });
+  }
 
-            this.postService.getById(id).subscribe({
-              next: (p) => {
-                const u = userMap.get(p['authorId']) || {} as User;
-                let images = [];
-                try { if (p['images']) images = JSON.parse(p['images']).map((img: string) => ({ url: img })); } catch (e) {}
-                
-                this.post = {
-                  id: p.id || '',
-                  author: {
-                    id: u.id || '',
-                    name: u['fullName'] || u['username'] || 'Unknown',
-                    username: u['username'] || 'unknown',
-                    avatar: u['avatar'] || 'https://api.dicebear.com/7.x/avataaars/svg?seed=' + u['username'],
-                    verified: false
-                  },
-                  type: 'general',
-                  typeLabel: p['postType'] === 'general' ? 'Tin tức' : 'Thông báo',
-                  time: new Date(p['createdAt']).toLocaleString('vi-VN', { hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit', year: 'numeric' }),
-                  content: p['content'] || '',
-                  images: images,
-                  likes: p['likesCount'] || 0,
-                  comments: p['commentsCount'] || 0,
-                  reposts: p['repostsCount'] || 0,
-                  shares: p['sharesCount'] || 0,
-                  isLiked: false,
-                  isReposted: false,
-                  location: p['pitchName'] || p['location'] || undefined
-                };
+  private loadPost(id: string) {
+    this.isLoading = true;
+    this.repostService.load().subscribe();
 
-                // Fetch isLiked status from database
-                this.postService.isLiked(id).subscribe({
-                  next: (res) => {
-                    if (this.post) {
-                      // Spread to new reference so PostCard's ngOnChanges triggers
-                      this.post = { ...this.post, isLiked: res.isLiked };
-                      this.cdr.detectChanges();
-                    }
-                  },
-                  error: () => { /* ignore */ }
-                });
+    this.userService.getAll().subscribe({
+      next: (users) => {
+        const userMap = new Map<string, User>();
+        users.forEach(u => userMap.set(u.id!, u));
+        this.userMap = userMap;
 
-                // Fetch replies
-                this.postInteractionService.getAll().subscribe({
-                  next: (interactions) => {
-                    // Filter replies for this post
-                    const postReplies = interactions.filter(i => i['postId'] === id);
-                    this.replies = postReplies.map(r => {
-                      const ru = userMap.get(r['userId']) || {} as User;
-                      return {
-                        id: r.id || '',
-                        author: {
-                          id: ru.id || '',
-                          name: ru['fullName'] || ru['username'] || 'Unknown',
-                          username: ru['username'] || 'unknown',
-                          avatar: ru['avatar'] || 'https://api.dicebear.com/7.x/avataaars/svg?seed=' + ru['username'],
-                          verified: false
-                        },
-                        type: 'general',
-                        typeLabel: 'Bình luận',
-                        time: new Date(r['createdAt']).toLocaleString('vi-VN', { hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit', year: 'numeric' }),
-                        content: r['content'] || '',
-                        likes: 0,
-                        comments: 0,
-                        reposts: 0,
-                        shares: 0,
-                        replyTo: r['replyToId'] || id
-                      };
-                    });
-                    this.isLoading = false;
-                    this.cdr.detectChanges();
-                  },
-                  error: () => {
-                    this.isLoading = false;
-                    this.cdr.detectChanges();
-                  }
-                });
-
-                window.scrollTo({ top: 0, behavior: 'smooth' });
+        this.postService.getById(id).subscribe({
+          next: (p) => {
+            const u = userMap.get(p['authorId']) || {} as User;
+            let images = [];
+            try { if (p['images']) images = JSON.parse(p['images']).map((img: string) => ({ url: img })); } catch (e) {}
+            
+            this.post = {
+              id: p.id || '',
+              author: {
+                id: u.id || '',
+                name: u['fullName'] || u['username'] || 'Unknown',
+                username: u['username'] || 'unknown',
+                avatar: u['avatar'] || 'https://api.dicebear.com/7.x/avataaars/svg?seed=' + u['username'],
+                verified: false
               },
-              error: () => {
-                this.isLoading = false;
-                this.cdr.detectChanges();
-              }
+              type: 'general',
+              typeLabel: p['postType'] === 'general' ? 'Tin tức' : 'Thông báo',
+              time: relativeTime(p['createdAt']),
+              content: p['content'] || '',
+              images: images,
+              likes: p['likesCount'] || 0,
+              comments: p['commentsCount'] || 0,
+              reposts: p['repostsCount'] || 0,
+              shares: p['sharesCount'] || 0,
+              isLiked: false,
+              visibility: p['visibility'],
+              location: p['pitchName'] || p['location'] || undefined
+            };
+
+            // Fetch isLiked status from database
+            this.postService.isLiked(id).subscribe({
+              next: (res) => {
+                if (this.post) {
+                  // Spread to new reference so PostCard's ngOnChanges triggers
+                  this.post = { ...this.post, isLiked: res.isLiked };
+                  this.cdr.detectChanges();
+                }
+              },
+              error: () => { /* ignore */ }
             });
+
+            if (p['quotedPostId']) this.loadQuotedPost(id, p['quotedPostId']);
+            this.loadReplies(id);
+
+            this.postLoaded.emit(this.post);
+            if (!this.embeddedPostId) window.scrollTo({ top: 0, behavior: 'smooth' });
           },
           error: () => {
             this.isLoading = false;
+            this.postLoaded.emit(null);
             this.cdr.detectChanges();
           }
         });
+      },
+      error: () => {
+        this.isLoading = false;
+        this.postLoaded.emit(null);
+        this.cdr.detectChanges();
       }
     });
+  }
+
+  private onPostDeleted(id: string) {
+    if (this.post?.id === id) {
+      // Khi nhúng trong trình xem ảnh thì trình xem tự đóng
+      if (!this.embeddedPostId) this.router.navigate(['/feed'], { replaceUrl: true });
+    } else if (this.post?.quotedPost?.id === id) {
+      this.post = { ...this.post, quotedPost: null };
+      this.cdr.markForCheck();
+    }
+  }
+
+  private loadQuotedPost(postId: string, quotedId: string) {
+    this.postService.getById(quotedId).pipe(
+      map(q => toFeedPost(q, this.userMap.get(q['authorId']))),
+      catchError((err: HttpErrorResponse) => err.status === 404 ? of(null) : EMPTY),
+    ).subscribe(quotedPost => {
+      if (this.post?.id !== postId) return; // đã chuyển sang bài khác
+      this.post = { ...this.post, quotedPost };
+      this.cdr.detectChanges();
+    });
+  }
+
+  // ── Load replies ───────────────────────────────────────────
+  loadReplies(postId: string) {
+    this.postInteractionService.getAll().subscribe({
+      next: (interactions) => {
+        if (this.post?.id?.toString() !== postId) return; // đã chuyển sang bài khác
+
+        const tree = buildCommentTree(interactions, postId);
+        this.replies = tree.map(node => this.toReply(node, postId));
+        if (this.repliesLoadedFor !== postId) {
+          // Lần đầu mở bài: mở sẵn mọi nhánh, trừ nhánh có nhiều câu trả lời
+          this.repliesLoadedFor = postId;
+          this.expandedReplies = new Set();
+          this.expandSmallBranches(this.replies);
+        }
+        const total = tree.reduce((sum, node) => sum + countComments(node), 0);
+        this.post = { ...this.post, comments: total } as Post;
+        this.isLoading = false;
+        this.cdr.detectChanges();
+      },
+      error: () => {
+        this.isLoading = false;
+        this.cdr.detectChanges();
+      }
+    });
+  }
+
+  onReplyCommented(replyId: string) {
+    this.expandedReplies.add(replyId);
+    this.loadReplies(this.post!.id.toString());
+  }
+
+  private expandSmallBranches(replies: Reply[]) {
+    for (const reply of replies) {
+      const children = reply.replies ?? [];
+      if (children.length > 0 && children.length <= this.maxAutoExpanded) {
+        this.expandedReplies.add(reply.id.toString());
+      }
+      this.expandSmallBranches(children);
+    }
+  }
+
+  private toReply(node: CommentNode, replyTo: string): Reply & { replyingTo?: string; replyingToId?: string; isPostAuthor: boolean } {
+    const r = node.comment;
+    const u = this.userMap.get(r['userId']) || {} as User;
+    return {
+      id: r.id || '',
+      author: {
+        id: u.id || '',
+        name: u['fullName'] || u['username'] || 'Unknown',
+        username: u['username'] || 'unknown',
+        avatar: u['avatar'] || 'https://api.dicebear.com/7.x/avataaars/svg?seed=' + u['username'],
+        verified: false
+      },
+      type: 'general',
+      typeLabel: 'Bình luận',
+      time: relativeTime(r['createdAt']),
+      isPostAuthor: !!u.id && u.id === this.post?.author.id,
+      content: r['content'] || '',
+      likes: 0,
+      comments: node.replyCount,
+      reposts: 0,
+      shares: 0,
+      replyTo,
+      replyingToId: node.replyingTo?.['userId'],
+      isDeleted: !!r['isDeleted'],
+      replyingTo: node.replyingTo && (node.replyingTo['isDeleted'] ? 'bình luận đã xóa' : this.userMap.get(node.replyingTo['userId'])?.['username'] || 'Unknown'),
+      replies: node.children.map(child => this.toReply(child, r.id!))
+    };
   }
 
   // ── Navigation ─────────────────────────────────────────────
   goBack() {
     if (this.parentPostId) {
       this.router.navigate(['/post', this.parentPostId]);
+    } else if (history.state?.openedInApp) {
+      this.location.back(); // về đúng trang, đúng tab vừa mở bài
     } else {
       this.router.navigate(['/feed']);
     }
@@ -204,12 +299,6 @@ export class PostDetailComponent implements OnInit {
   // ── Activity Modal ─────────────────────────────────────────
   openActivityModal() {
     this.showActivityModal = true;
-    document.body.style.overflow = 'hidden';
-  }
-
-  closeActivityModal() {
-    this.showActivityModal = false;
-    document.body.style.overflow = '';
   }
 
   toggleModalSortDropdown() {
@@ -223,47 +312,19 @@ export class PostDetailComponent implements OnInit {
 
   // ── Submit Reply ───────────────────────────────────────────
   submitReply() {
-    if (!this.replyText.trim() || this.isSubmittingReply) return;
+    if (!this.replyText.trim() || this.isSubmittingReply || !this.post?.id) return;
+    if (!this.authService.requireLogin()) return;
 
     this.isSubmittingReply = true;
 
-    if (!this.post?.id) return;
-    
     this.postService.commentPost(this.post.id.toString(), {
-      userId: this.authService.currentUserValue?.id || '00000000-0000-0000-0000-000000000001',
       content: this.replyText.trim()
     }).subscribe({
       next: () => {
-        // Optimistically add to UI
-        const newReply: any = {
-          id: 'reply_' + Date.now(),
-          author: {
-            id: 'me',
-            name: 'Bạn',
-            username: 'me',
-            avatar: 'https://i.pravatar.cc/150?u=me_user',
-            role: 'player',
-          },
-          type: 'general',
-          typeLabel: 'Bình luận',
-          time: 'Vừa xong',
-          content: this.replyText.trim(),
-          likes: 0,
-          comments: 0,
-          reposts: 0,
-          shares: 0,
-          isLiked: false,
-          isReposted: false,
-          replyTo: this.post?.id?.toString(),
-        };
-  
-        this.replies = [newReply, ...this.replies];
         this.replyText = '';
         this.isSubmittingReply = false;
-        if (this.post) {
-            this.post.comments = (this.post.comments || 0) + 1;
-        }
-  
+        this.loadReplies(this.post!.id.toString());
+
         this.messageService.add({
           severity: 'success',
           summary: 'Đã đăng!',
@@ -298,16 +359,8 @@ export class PostDetailComponent implements OnInit {
     return this.expandedReplies.has(replyId);
   }
 
-  getNestedReplies(replyId: string): Reply[] {
-    return this.nestedReplies[replyId] || [];
-  }
-
-  hasNestedReplies(replyId: string): boolean {
-    return (this.nestedReplies[replyId]?.length ?? 0) > 0;
-  }
-
-  get replyCharCount(): number {
-    return this.replyText.length;
+  get currentUserAvatar(): string {
+    return avatarFor(this.authService.currentUserValue?.name);
   }
 
   get canSubmitReply(): boolean {

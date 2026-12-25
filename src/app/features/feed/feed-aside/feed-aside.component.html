@@ -1,0 +1,30 @@
+<form class="search-box" role="search" (ngSubmit)="search()">
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="16" height="16">
+    <circle cx="11" cy="11" r="7" />
+    <line x1="21" y1="21" x2="16.5" y2="16.5" />
+  </svg>
+  <input class="body-md" name="keyword" [(ngModel)]="keyword" placeholder="Tìm kiếm bài viết" autocomplete="off"
+    aria-label="Tìm kiếm bài viết" />
+</form>
+
+@if (authorId(); as id) {
+<app-author-card [userId]="id" />
+}
+
+@if (trending().length > 0) {
+<section>
+  <h2 class="section-title">Đang thịnh hành</h2>
+  <p class="caption-sm muted">Những bài viết được tương tác nhiều nhất</p>
+  @for (post of trending(); track post.id) {
+  <div class="trend-item">
+    <a class="heading-lg name-link clamp" [routerLink]="['/post', post.id]">{{ post.content }}</a>
+    <span class="body-base muted"><a class="name-link" [routerLink]="userLink(post.authorId)">{{ post.author }}</a>{{ post.location ? ' · ' + post.location : '' }}</span>
+    <span class="caption-sm pill">{{ post.interactions }} lượt tương tác</span>
+  </div>
+  }
+</section>
+}
+
+<app-player-suggestions heading="Cầu thủ nổi bật" [excludeId]="authorId()" />
+
+<footer class="caption-sm muted">© 2026 PitchVN · <a routerLink="/privacy-policy">Chính sách quyền riêng tư</a></footer>

@@ -10,6 +10,8 @@ export interface ChatMessage {
 
 export interface ChatConversation {
   id: string;
+  /** Người đang trò chuyện, nếu là tài khoản thật. */
+  userId?: string;
   name: string;
   avatar: string;
   type: 'direct' | 'group';

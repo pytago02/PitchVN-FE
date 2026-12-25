@@ -1,0 +1,14 @@
+<p-dialog [visible]="!!service.target()" (visibleChange)="$event || close()" [modal]="true" [draggable]="false"
+  [resizable]="false" [showHeader]="false" styleClass="custom-delete-dialog" [dismissableMask]="true"
+  maskStyleClass="custom-modal-mask" appendTo="body">
+  <ng-template #headless>
+    <div class="delete-dialog">
+      <h2 class="heading-lg">Xóa {{ noun() }}?</h2>
+      <p class="body-base">{{ warning() }}</p>
+      <div class="buttons">
+        <button type="button" class="cancel body-md" (click)="close()">Hủy</button>
+        <button type="button" class="delete body-md" [disabled]="isDeleting()" (click)="confirm()">Xóa</button>
+      </div>
+    </div>
+  </ng-template>
+</p-dialog>

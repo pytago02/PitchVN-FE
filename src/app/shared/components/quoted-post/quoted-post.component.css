@@ -1,0 +1,84 @@
+:host {
+  display: block;
+  margin-top: 10px;
+}
+
+.quote {
+  padding: 12px 14px;
+  border: 1px solid var(--border-color);
+  border-radius: 12px;
+  overflow: hidden;
+}
+
+.quote.interactive {
+  cursor: pointer;
+  transition: background-color 0.15s ease;
+}
+
+.quote.interactive:hover {
+  background-color: var(--subtle-bg);
+}
+
+.quote.unavailable {
+  color: var(--text-tertiary);
+}
+
+.quote-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 4px;
+}
+
+.quote-avatar {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  object-fit: cover;
+  flex-shrink: 0;
+}
+
+.quote-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-primary);
+}
+
+.quote-time {
+  flex-shrink: 0;
+  color: var(--text-tertiary);
+}
+
+.quote-text {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 6;
+  overflow: hidden;
+  color: var(--text-primary);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.quote-media {
+  position: relative;
+  width: fit-content;
+  margin-top: 8px;
+}
+
+.quote-media img {
+  display: block;
+  max-width: 100%;
+  max-height: 260px;
+  border-radius: 8px;
+}
+
+.quote-more {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  padding: 2px 8px;
+  border-radius: 12px;
+  background: rgba(0, 0, 0, 0.65);
+  color: #fff;
+}

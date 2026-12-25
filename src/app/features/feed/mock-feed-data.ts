@@ -1,3 +1,5 @@
+import { PostVisibility } from '../../shared/utils/post-visibility';
+
 // ============================================================
 // INTERFACES — Định nghĩa kiểu dữ liệu
 // ============================================================
@@ -32,6 +34,7 @@ export interface Post {
   type: PostType;
   typeLabel: string;
   time: string;           // Hiển thị (e.g. "2 giờ trước")
+  createdAt?: string;     // Thời điểm đăng, để sắp xếp
   content: string;
   images?: PostImage[];
   likes: number;
@@ -44,13 +47,15 @@ export interface Post {
   isSaved?: boolean;      // Trạng thái đã lưu
   action?: PostAction;    // Nút CTA (Đặt ngay, Thách đấu...)
   repostOf?: Post;        // Nếu là bài repost
-  quotedPost?: Post;      // Nếu là quote post
+  quotedPost?: Post | null; // Bài được trích dẫn, null nếu đã bị xoá
   location?: string;      // Địa điểm (tuỳ chọn)
+  visibility?: PostVisibility; // Ai được xem, mặc định là mọi người
 }
 
 export interface Reply extends Post {
   replyTo?: string;       // ID của post hoặc reply đang trả lời
   replies?: Reply[];      // Sub-replies (nested)
+  isDeleted?: boolean;    // Đã xoá, chỉ giữ chỗ cho các câu trả lời
 }
 
 // ============================================================

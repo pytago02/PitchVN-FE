@@ -7,6 +7,7 @@ import { ThemeService } from '../../services/theme/theme.service';
 import { AuthService } from '../../services/auth/auth.service';
 
 // PrimeNG Standalone Modules
+import { MessageService } from 'primeng/api';
 import { DialogModule } from 'primeng/dialog';
 import { Select } from 'primeng/select';
 import { InputTextModule } from 'primeng/inputtext';
@@ -21,12 +22,10 @@ import { MasterDataService } from '../../services/master-data/master-data.servic
 import { PlayerProfileService } from '../../services/playerprofile/playerprofile.service';
 import { ProvinceService, Province } from '../../services/provinces/province-service';
 
-import { PostCardComponent } from '../../shared/components/post-card/post-card.component';
-import { Post } from '../feed/mock-feed-data';
+import { UserPostsComponent } from '../../shared/components/user-posts/user-posts.component';
 
 import {
   MOCK_PROFILE,
-  MOCK_PROFILE_POSTS,
   MOCK_ACHIEVEMENTS,
   PlayerProfile,
   ProfileAchievement
@@ -37,16 +36,15 @@ import {
   standalone: true,
   imports: [
     CommonModule, FormsModule, DialogModule, Select, MultiSelectModule, InputTextModule,
-    ChartModule, PopoverModule, AvatarModule, PostCardComponent, DrawerModule, SkeletonModule
+    ChartModule, PopoverModule, AvatarModule, UserPostsComponent, DrawerModule, SkeletonModule
   ],
   templateUrl: './profile.component.html',
   styleUrls: ['./profile.component.css']
 })
 export class ProfileComponent implements OnInit {
-  // â”€â”€ States (Signals) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+  // ── States (Signals) ──────────────────────────────────────
   isOwner = false;
   profile = signal<PlayerProfile | null>(null);
-  posts = signal<Post[]>(MOCK_PROFILE_POSTS);
   achievements = signal<ProfileAchievement[]>(MOCK_ACHIEVEMENTS);
   isLoading = signal<boolean>(true);
   errorMessage = signal<string>('');
@@ -60,6 +58,7 @@ export class ProfileComponent implements OnInit {
   chartPlugins = [ChartDataLabels];
 
   constructor(
+    private messageService: MessageService,
     private route: ActivatedRoute,
     private router: Router,
     private playerProfileService: PlayerProfileService,
@@ -93,15 +92,15 @@ export class ProfileComponent implements OnInit {
         if (p) {
           const mappedProfile: PlayerProfile = {
             id: p.id || '',
-            name: p.name || user.name || (user as any).username || 'NgÆ°á»i dÃ¹ng má»›i',
+            name: p.name || user.name || (user as any).username || 'Người dùng mới',
             handle: p.name ? p.name.toLowerCase().replace(/\s/g, '') : 'user',
             avatar: p.avatar || 'https://i.pravatar.cc/150',
             coverPhoto: p.coverPhoto || 'https://images.unsplash.com/photo-1551280857-2b9bbe5240f5?auto=format&fit=crop&q=80&w=1000',
-            bio: p.bio || 'ChÆ°a cÃ³ tiá»ƒu sá»­',
+            bio: p.bio || 'Chưa có tiểu sử',
             followersCount: p.followersCount || 0,
             followingCount: p.followingCount || 0,
-            preferredPosition: p.preferredPosition || 'Linh hoáº¡t',
-            preferredFoot: p.preferredFoot || 'Hai chÃ¢n',
+            preferredPosition: p.preferredPosition || 'Linh hoạt',
+            preferredFoot: p.preferredFoot || 'Hai chân',
             isPrivate: p.isPrivate || false,
             province: p.provinceId ? p.provinceId : (p.province || 'Hà Nội'),
             socialLinks: (typeof p.socialLinks === 'string') ? JSON.parse(p.socialLinks) : (p.socialLinks || {}),
@@ -137,11 +136,11 @@ export class ProfileComponent implements OnInit {
     this.themeService.toggleTheme();
   }
 
-  // â”€â”€ Form Model Fields â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+  // ── Form Model Fields ─────────────────────────────────────
   editName = '';
   editBio = '';
   editPosition: string[] = [];
-  editFoot: PlayerProfile['preferredFoot'] = 'Hai chÃ¢n';
+  editFoot: PlayerProfile['preferredFoot'] = 'Hai chân';
   editIsPrivate = false;
   editFb = '';
   editInsta = '';
@@ -152,66 +151,33 @@ export class ProfileComponent implements OnInit {
   getDisplayPosition(): string {
     const pos = this.profile()?.preferredPosition;
     if (Array.isArray(pos)) return pos.join(', ');
-    return typeof pos === 'string' ? pos : 'ChÆ°a cáº­p nháº­t';
+    return typeof pos === 'string' ? pos : 'Chưa cập nhật';
   }
 
-  // â”€â”€ Dropdown Select Options â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+  // ── Dropdown Select Options ───────────────────────────────
   positionOptions: any[] = [];
 
   footOptions: any[] = [];
   privacyOptions = [
-    { label: 'CÃ´ng khai (Má»i ngÆ°á»i cÃ³ thá»ƒ xem)', value: false },
-    { label: 'RiÃªng tÆ° (Chá»‰ ngÆ°á»i theo dÃµi)', value: true }
+    { label: 'Công khai (Mọi người có thể xem)', value: false },
+    { label: 'Riêng tư (Chỉ người theo dõi)', value: true }
   ];
 
-  // â”€â”€ Social Media & Action Handlers â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
-  toggleLike(post: Post) {
-    this.posts.update(prev =>
-      prev.map(p => {
-        if (p.id === post.id) {
-          const isLikedNow = !p.isLiked;
-          return {
-            ...p,
-            isLiked: isLikedNow,
-            likes: isLikedNow ? p.likes + 1 : p.likes - 1
-          };
-        }
-        return p;
-      })
-    );
-  }
-
-  toggleRepost(post: Post) {
-    this.posts.update(prev =>
-      prev.map(p => {
-        if (p.id === post.id) {
-          const isRepostedNow = !p.isReposted;
-          return {
-            ...p,
-            isReposted: isRepostedNow,
-            reposts: isRepostedNow ? p.reposts + 1 : p.reposts - 1
-          };
-        }
-        return p;
-      })
-    );
-  }
-
-  // â”€â”€ Dialog Handlers â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+  // ── Dialog Handlers ───────────────────────────────────────
   openEditDialog() {
     const current = this.profile();
     if (!current) return;
     this.editName = current.name || '';
     this.editBio = current.bio || '';
     this.editPosition = Array.isArray(current.preferredPosition) ? current.preferredPosition : (current.preferredPosition ? current.preferredPosition.split(',').map(s => s.trim()) : []);
-    this.editFoot = current.preferredFoot || 'Hai chÃ¢n';
+    this.editFoot = current.preferredFoot || 'Hai chân';
     this.editIsPrivate = current.isPrivate || false;
     this.editFb = current.socialLinks.facebook || '';
     this.editInsta = current.socialLinks.instagram || '';
     this.editZalo = current.socialLinks.zalo || '';
     
     // Parse the province string to prefill the dropdowns
-    const provStr = current.province || 'HÃ  Ná»™i';
+    const provStr = current.province || 'Hà Nội';
     const parts = provStr.split(',').map(p => p.trim());
     const provinceName = parts.length > 1 ? parts[1] : parts[0];
     const districtName = parts.length > 1 ? parts[0] : null;
@@ -255,7 +221,7 @@ export class ProfileComponent implements OnInit {
 
     const finalProvinceStr = this.editDistrictObj 
       ? `${this.editDistrictObj.name}, ${this.editProvinceObj?.name}`
-      : (this.editProvinceObj?.name || 'HÃ  Ná»™i');
+      : (this.editProvinceObj?.name || 'Hà Nội');
 
     const updateData = {
       name: this.editName,
@@ -288,27 +254,28 @@ export class ProfileComponent implements OnInit {
         });
         this.isLoading.set(false);
         this.closeEditDialog();
+        this.messageService.add({ severity: 'success', summary: 'Đã lưu', detail: 'Trang cá nhân đã được cập nhật.', life: 2500 });
       },
       error: (err) => {
         this.isLoading.set(false);
-        console.error('Lá»—i khi cáº­p nháº­t profile', err);
-        // Show some toast or error message in real app
+        console.error('Lỗi khi cập nhật profile', err);
+        this.messageService.add({ severity: 'error', summary: 'Lỗi', detail: 'Không thể cập nhật trang cá nhân. Vui lòng thử lại.', life: 3000 });
         this.closeEditDialog();
       }
     });
   }
 
-  // â”€â”€ PrimeNG Chart Helpers â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+  // ── PrimeNG Chart Helpers ─────────────────────────────────
   getChartData(history: number[]) {
     const documentStyle = getComputedStyle(document.documentElement);
     const primaryColor = documentStyle.getPropertyValue('--brand-primary').trim() || '#22c55e';
     const primaryColorLight = primaryColor + '30';
 
     return {
-      labels: ['Tráº­n -9', 'Tráº­n -8', 'Tráº­n -7', 'Tráº­n -6', 'Tráº­n -5', 'Tráº­n -4', 'Tráº­n -3', 'Tráº­n -2', 'Tráº­n -1', 'Hiá»‡n táº¡i'],
+      labels: ['Trận -9', 'Trận -8', 'Trận -7', 'Trận -6', 'Trận -5', 'Trận -4', 'Trận -3', 'Trận -2', 'Trận -1', 'Hiện tại'],
       datasets: [
         {
-          label: 'Äiá»ƒm ELO',
+          label: 'Điểm ELO',
           data: history,
           fill: true,
           borderColor: primaryColor,

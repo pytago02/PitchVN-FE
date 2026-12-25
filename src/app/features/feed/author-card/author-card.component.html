@@ -1,0 +1,64 @@
+@if (author(); as a) {
+<div class="identity">
+  <div class="names">
+    <h2 class="heading-xl"><a class="name-link" [routerLink]="userLink(a.id)">{{ a.name }}</a></h2>
+    <p class="body-md">{{ a.username }}</p>
+  </div>
+  <a [routerLink]="userLink(a.id)" tabindex="-1"><img [src]="a.avatar" [alt]="a.name" /></a>
+</div>
+
+@if (showDetails()) {
+@if (a.bio) {
+<p class="body-md">{{ a.bio }}</p>
+}
+} @else {
+<p class="body-base muted">Hồ sơ riêng tư. Theo dõi để xem chi tiết.</p>
+}
+
+@if (a.hasProfile) {
+<p class="body-md muted">{{ a.followers }} người theo dõi · {{ a.following }} đang theo dõi</p>
+}
+
+@if (isSelf()) {
+<a class="message-btn heading-lg" routerLink="/profile">Chỉnh sửa trang cá nhân</a>
+} @else {
+<div class="actions">
+  <app-follow-button class="primary" [userId]="a.id" [name]="a.username" (followersCountChange)="setFollowers($event)" />
+  <a class="message-btn heading-lg" routerLink="/tin-nhan" [queryParams]="{ with: a.id }">Nhắn tin</a>
+</div>
+}
+
+@if (showDetails() && a.hasProfile) {
+<dl class="details">
+  <div>
+    <dt class="body-base muted">Hạng cá nhân</dt>
+    <dd>
+      @if (a.rank; as rank) {
+      <app-rank-badge [code]="rank.code" />
+      <strong class="heading-lg">{{ rank.name }}</strong>
+      @if (a.elo !== undefined) {
+      <span class="body-base muted">{{ a.elo }} ELO</span>
+      }
+      } @else {
+      <span class="body-md">Chưa xếp hạng</span>
+      }
+    </dd>
+  </div>
+
+  <div>
+    <dt class="body-base muted">FC đang tham gia</dt>
+    @for (team of a.teams; track team.id) {
+    <dd>
+      <img [src]="team.logo" alt="" />
+      <a class="heading-lg name-link team-name" [routerLink]="teamLink(team.id)">{{ team.name }}</a>
+      @if (team.isCaptain) {
+      <span class="body-base muted">Đội trưởng</span>
+      }
+    </dd>
+    } @empty {
+    <dd class="body-md">Chưa tham gia đội nào</dd>
+    }
+  </div>
+</dl>
+}
+}

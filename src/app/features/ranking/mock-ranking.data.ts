@@ -1,5 +1,7 @@
 export interface RankingItem {
   id: string;
+  /** Trang cá nhân hoặc trang đội. */
+  link?: string[] | null;
   rank: number;
   name: string;
   avatar: string; // Avatar for player or logo for team

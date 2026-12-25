@@ -1,59 +1,114 @@
-import { Component, OnInit, ChangeDetectorRef } from '@angular/core';
+import { Component, OnInit, ChangeDetectorRef, computed, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { FormsModule } from '@angular/forms';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 
-// PrimeNG
-import { DialogModule } from 'primeng/dialog';
-import { ToastModule } from 'primeng/toast';
-import { MessageService, SharedModule } from 'primeng/api';
 import { SkeletonModule } from 'primeng/skeleton';
 
-import { Post as UIPost, PostUser, MOCK_USERS } from './mock-feed-data';
+import { Post as UIPost } from './mock-feed-data';
+import { FeedAsideComponent } from './feed-aside/feed-aside.component';
+import { avatarFor } from '../../shared/utils/post-display';
+import { FeedEntry, buildFeedEntries, latestRepostPerPost } from '../../shared/utils/feed-entries';
+import { toFeedPosts, withEditedPost, withoutPost } from '../../shared/utils/post-mapper';
+import { ComposeService } from '../../shared/components/compose-dialog/compose.service';
+import { PlayerSuggestionsComponent } from '../../shared/components/player-suggestions/player-suggestions.component';
 import { PostCardComponent } from '../../shared/components/post-card/post-card.component';
 import { PostService } from '../../services/post/post.service';
 import { UserService } from '../../services/user/user.service';
 import { AuthService } from '../../services/auth/auth.service';
+import { FollowService } from '../../services/follow/follow.service';
+import { RepostService } from '../../services/repost/repost.service';
 import { User } from '../../models/user.model';
 
 @Component({
   selector: 'app-feed',
   standalone: true,
-  imports: [CommonModule, FormsModule, PostCardComponent, DialogModule, ToastModule, SharedModule, SkeletonModule],
-  providers: [MessageService],
+  imports: [CommonModule, RouterLink, FeedAsideComponent, PlayerSuggestionsComponent, PostCardComponent, SkeletonModule],
   templateUrl: 'feed.component.html',
   styleUrls: ['feed.component.css'],
 })
 export class FeedComponent implements OnInit {
+  readonly followService = inject(FollowService);
+  private repostService = inject(RepostService);
+  readonly compose = inject(ComposeService);
+
   // ── Tab state ────────────────────────────────────────────
-  activeTab = 'foryou'; // 'foryou' | 'following'
-  feedList: UIPost[] = [];
+  /** Tab nằm trên URL (?tab=following) để tải lại trang hoặc bấm Back vẫn đúng tab. */
+  activeTab = signal<'foryou' | 'following'>('foryou');
+  feedList = signal<UIPost[]>([]);
+  private userMap = new Map<string, User>();
+  private userNames = signal<ReadonlyMap<string, string>>(new Map());
   isTransitioning = false;
   isLoading = true; // Added loading state
 
-  // ── Compose dialog ───────────────────────────────────────
-  showComposeDialog = false;
-  composeText = '';
-  composeVisibility = 'Tất cả mọi người';
-  isPosting = false;
-
   // ── Current user ─────────────────────────────────────────
-  currentUser = MOCK_USERS['me'];
+  get currentUser() {
+    const name = this.authService.currentUserValue?.name;
+    return { name: name ?? 'Khách', avatar: avatarFor(name) };
+  }
 
-  // ── Visibility options ────────────────────────────────────
-  visibilityOptions = [
-    { label: 'Tất cả mọi người', icon: 'pi pi-globe' },
-    { label: 'Chỉ người theo dõi', icon: 'pi pi-users' },
-    { label: 'Chỉ bạn bè', icon: 'pi pi-user-plus' },
-  ];
-  showVisibilityMenu = false;
+  // ── Tìm kiếm (?q=) ────────────────────────────────────────
+  searchKeyword = signal('');
+
+  visibleEntries = computed((): FeedEntry[] => {
+    const posts = this.feedList();
+    const nameOf = (userId: string) => this.userNames().get(userId) ?? 'Người dùng';
+    const keyword = this.searchKeyword().toLowerCase();
+
+    if (keyword) {
+      const matches = posts.filter(p =>
+        [p.content, p.author.name, p.location].some(text => text?.toLowerCase().includes(keyword)));
+      return buildFeedEntries(matches, [], posts, nameOf);
+    }
+
+    const reposts = this.repostService.reposts();
+    if (this.activeTab() !== 'following') {
+      return buildFeedEntries(posts, latestRepostPerPost(reposts), posts, nameOf);
+    }
+    const following = this.followService.followingIds();
+    return buildFeedEntries(
+      posts.filter(p => following.has(p.author.id)),
+      latestRepostPerPost(reposts.filter(r => following.has(r.userId))),
+      posts,
+      nameOf,
+    );
+  });
+
+  get emptyMessage(): string {
+    if (this.searchKeyword()) return 'Không tìm thấy bài viết phù hợp.';
+    if (this.activeTab() === 'following') {
+      return this.followService.followingIds().size
+        ? 'Những người bạn theo dõi chưa có bài viết nào.'
+        : 'Theo dõi mọi người để xem bài viết và bài đăng lại của họ tại đây.';
+    }
+    return 'Chưa có bài viết nào. Hãy đăng bài đầu tiên!';
+  }
 
   constructor(
-    private messageService: MessageService,
     private postService: PostService,
     private userService: UserService,
     private cdr: ChangeDetectorRef,
-    public authService: AuthService
-  ) {}
+    public authService: AuthService,
+    private router: Router,
+    route: ActivatedRoute
+  ) {
+    route.queryParamMap.pipe(takeUntilDestroyed()).subscribe(params => {
+      this.searchKeyword.set(params.get('q')?.trim() ?? '');
+      this.activeTab.set(params.get('tab') === 'following' && this.authService.currentUserValue ? 'following' : 'foryou');
+      if (params.has('compose')) {
+        // Mở từ nút "Bài viết mới" ở thanh bên, rồi bỏ tham số để bấm lại vẫn mở được
+        this.router.navigate([], { queryParams: { compose: null }, queryParamsHandling: 'merge', replaceUrl: true });
+        this.compose.open();
+      }
+      this.cdr.markForCheck();
+    });
+    this.compose.posted.pipe(takeUntilDestroyed()).subscribe(post => this.feedList.update(posts => [post, ...posts]));
+    this.followService.changed.pipe(takeUntilDestroyed()).subscribe(() => this.refreshPosts());
+    this.postService.updated.pipe(takeUntilDestroyed())
+      .subscribe(({ id, edit }) => this.feedList.update(posts => withEditedPost(posts, id, edit)));
+    this.postService.deleted.pipe(takeUntilDestroyed())
+      .subscribe(id => this.feedList.update(posts => withoutPost(posts, id)));
+  }
 
   ngOnInit() {
     this.loadFeed();
@@ -61,8 +116,9 @@ export class FeedComponent implements OnInit {
 
   loadFeed() {
     this.isLoading = true;
-    this.feedList = [];
-    
+    this.feedList.set([]);
+    this.repostService.load().subscribe();
+
     this.userService.getAll().subscribe({
       next: (users) => {
         const userMap = new Map<string, User>();
@@ -75,67 +131,19 @@ export class FeedComponent implements OnInit {
         this.postService.getAll().subscribe({
           next: (posts) => {
             if (!Array.isArray(posts)) {
-              this.feedList = [];
+              this.feedList.set([]);
               this.isLoading = false;
               this.cdr.detectChanges();
               return;
             }
 
-            this.feedList = posts.map(p => {
-              try {
-                if (!p) return null;
-                const authorId = p['authorId'] || '';
-                const u = userMap.get(authorId) || {} as User;
-              const author: PostUser = {
-                id: u.id || p['authorId'],
-                name: u['username'] || 'Unknown',
-                username: u['username'] || 'unknown',
-                avatar: 'https://api.dicebear.com/7.x/avataaars/svg?seed=' + u['username'],
-                role: u['role'] as any || 'player'
-              };
-
-              let images = [];
-              try {
-                if (p['images']) images = JSON.parse(p['images']).map((img: string) => ({ url: img }));
-              } catch (e) {}
-
-              return {
-                id: p.id || '',
-                author: author,
-                type: 'general',
-                typeLabel: p['postType'] === 'general' ? 'Tin tức' : 'Thông báo',
-                time: new Date(p['createdAt']).toLocaleString('vi-VN', { hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit', year: 'numeric' }),
-                content: p['content'] || '',
-                images: images,
-                likes: p['likesCount'] || 0,
-                comments: p['commentsCount'] || 0,
-                reposts: p['repostsCount'] || 0,
-                shares: p['sharesCount'] || 0,
-                isLiked: false,
-                isReposted: false,
-                location: p['pitchName'] || p['location'] || undefined
-              };
-              } catch (e) {
-                console.error('Error mapping post:', e);
-                return null;
-              }
-            }).filter(Boolean) as any[];
+            this.userMap = userMap;
+            this.userNames.set(new Map([...userMap].map(([id, u]) => [id, u['username']])));
+            this.feedList.set(toFeedPosts(posts, userMap));
             this.isLoading = false;
             this.cdr.detectChanges();
 
-            // Fetch isLiked status for each post in the background
-            // Use object spread to create new reference → triggers ngOnChanges in PostCard
-            this.feedList.forEach((post, idx) => {
-              if (post?.id) {
-                this.postService.isLiked(post.id.toString()).subscribe({
-                  next: (res) => {
-                    this.feedList[idx] = { ...this.feedList[idx], isLiked: res.isLiked };
-                    this.cdr.detectChanges();
-                  },
-                  error: () => { /* silently ignore */ }
-                });
-              }
-            });
+            this.loadLikes(this.feedList());
           },
           error: () => {
             this.isLoading = false;
@@ -150,89 +158,43 @@ export class FeedComponent implements OnInit {
     });
   }
 
+  /** Tải lại bài viết mà không hiện khung chờ: bài chỉ dành cho người theo dõi có thể vừa hiện ra hoặc mất đi. */
+  private refreshPosts() {
+    this.repostService.load().subscribe();
+    this.postService.getAll().subscribe({
+      next: posts => {
+        const known = new Map(this.feedList().map(p => [p.id, p]));
+        const fresh = toFeedPosts(posts, this.userMap).map(p => ({ ...p, isLiked: known.get(p.id)?.isLiked ?? false }));
+        this.feedList.set(fresh);
+        this.loadLikes(fresh.filter(p => !known.has(p.id)));
+      },
+      error: () => { /* giữ danh sách đang hiển thị */ }
+    });
+  }
+
+  private loadLikes(posts: UIPost[]) {
+    for (const post of posts) {
+      this.postService.isLiked(post.id.toString()).subscribe({
+        next: ({ isLiked }) => this.patchPost(post.id, { isLiked }),
+        error: () => { /* bỏ qua */ }
+      });
+    }
+  }
+
+  /** Tạo object mới để mọi thẻ đang hiện bài này cùng cập nhật. */
+  patchPost(id: UIPost['id'], patch: Partial<UIPost>) {
+    this.feedList.update(posts => posts.map(p => p.id === id ? { ...p, ...patch } : p));
+  }
+
   // ── Tab switching ─────────────────────────────────────────
-  setTab(tab: string) {
-    if (this.activeTab === tab) return;
-    this.activeTab = tab;
+  setTab(tab: 'foryou' | 'following') {
+    if (this.activeTab() === tab) return;
+    this.router.navigate([], { queryParams: { tab: tab === 'following' ? tab : null }, queryParamsHandling: 'merge' });
+    window.scrollTo(0, 0);
     this.isTransitioning = true;
     setTimeout(() => {
       this.isTransitioning = false;
       this.cdr.detectChanges();
     }, 300);
-    // You could reload filtered feed here based on tab
-  }
-
-  // ── Compose ───────────────────────────────────────────────
-  openCompose() {
-    if (!this.authService.currentUserValue) {
-      this.authService.promptLogin();
-      return;
-    }
-    this.composeText = '';
-    this.composeVisibility = 'Tất cả mọi người';
-    this.showVisibilityMenu = false;
-    this.showComposeDialog = true;
-  }
-
-  closeCompose() {
-    this.showComposeDialog = false;
-    this.composeText = '';
-  }
-
-  submitPost() {
-    if (!this.composeText.trim() || this.isPosting) return;
-
-    this.isPosting = true;
-
-    // Use service to create real post
-    this.postService.create({
-      authorId: '00000000-0000-0000-0000-000000000007', // Hardcoded a user for now
-      authorType: 'player',
-      postType: 'general',
-      content: this.composeText.trim(),
-      likesCount: 0,
-      commentsCount: 0
-    }).subscribe({
-      next: (res) => {
-        this.isPosting = false;
-        this.closeCompose();
-        this.loadFeed(); // Reload feed to see new post
-        this.messageService.add({ severity: 'success', summary: 'Đã đăng!', detail: 'Bài viết của bạn đã được đăng.', life: 2500 });
-      },
-      error: () => {
-        this.isPosting = false;
-        this.messageService.add({ severity: 'error', summary: 'Lỗi', detail: 'Không thể đăng bài viết.', life: 2500 });
-      }
-    });
-  }
-
-  // ── Visibility ────────────────────────────────────────────
-  toggleVisibilityMenu() {
-    this.showVisibilityMenu = !this.showVisibilityMenu;
-  }
-
-  selectVisibility(option: { label: string }) {
-    this.composeVisibility = option.label;
-    this.showVisibilityMenu = false;
-  }
-
-  get canPost(): boolean {
-    return this.composeText.trim().length > 0 && !this.isPosting;
-  }
-
-  get charCount(): number {
-    return this.composeText.length;
-  }
-
-  get charLimit(): number {
-    return 500;
-  }
-
-  get isNearLimit(): boolean {
-    return this.charCount > this.charLimit * 0.8;
-  }
-
-  get isOverLimit(): boolean {
-    return this.charCount > this.charLimit;
   }
 }

@@ -1,6 +1,8 @@
 import { Component, computed, signal, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
+import { RouterLink } from '@angular/router';
+import { teamLink, userLink } from '../../shared/utils/post-display';
 import {
   MOCK_PLAYERS,
   MOCK_TEAMS,
@@ -19,7 +21,7 @@ import { TeamService } from '../../services/team/team.service';
 @Component({
   selector: 'app-ranking',
   standalone: true,
-  imports: [CommonModule, FormsModule, Select, InputTextModule, ChartModule, SkeletonModule],
+  imports: [CommonModule, RouterLink, FormsModule, Select, InputTextModule, ChartModule, SkeletonModule],
   templateUrl: './ranking.component.html',
   styleUrls: ['./ranking.component.css']
 })
@@ -58,8 +60,9 @@ export class RankingComponent implements OnInit {
       next: (players: any[]) => {
         const mappedPlayers: RankingItem[] = players.map(p => ({
           id: p['id'] || '',
+          link: userLink(p['userId']),
           rank: 1,
-          name: p['username'] || p['preferredPosition'] || 'Player',
+          name: p['name'] || 'Player',
           avatar: p['avatar'] || 'https://i.pravatar.cc/150',
           matches: 10,
           won: 5,
@@ -83,6 +86,7 @@ export class RankingComponent implements OnInit {
           next: (teams: any[]) => {
             const mappedTeams: RankingItem[] = teams.map(t => ({
               id: t['id'] || '',
+              link: teamLink(t['id']),
               rank: 1,
               name: t['name'] || 'Team',
               avatar: t['logo'] || 'https://i.pravatar.cc/150',

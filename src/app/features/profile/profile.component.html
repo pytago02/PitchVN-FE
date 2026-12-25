@@ -103,14 +103,8 @@
   <!-- Tab 1: Posts Stream -->
   @if (activeTab() === 'posts') {
   <div class="posts-stream">
-    @if (posts().length === 0) {
-    <div class="empty-state text-center py-12">
-      <p class="body-md text-tertiary">Không có bài đăng nào.</p>
-    </div>
-    } @else {
-    @for (post of posts(); track post.id) {
-    <app-post-card [post]="post"></app-post-card>
-    }
+    @if (authService.currentUserValue; as user) {
+    <app-user-posts [userId]="user.id" />
     }
   </div>
   }

@@ -1,31 +1,25 @@
 /* ════════════════════════════════════════════════════════════
-   CONTAINER
+   HEADER
 ════════════════════════════════════════════════════════════ */
-.detail-container {
-  display: flex;
-  flex-direction: column;
+:host {
+  display: block;
   width: 100%;
-  max-width: 750px;
-  min-width: 0;
-  margin: 0 auto;
-  box-sizing: border-box;
 }
 
-/* ════════════════════════════════════════════════════════════
-   STICKY HEADER
-════════════════════════════════════════════════════════════ */
-.detail-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 14px 20px;
-  position: sticky;
-  top: 0;
-  z-index: 90;
-  background-color: var(--nav-bg);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-  border-bottom: 0.5px solid var(--border-color);
+/* Trong trình xem ảnh chỉ còn bài viết và bình luận */
+:host(.embedded) .feed-layout {
+  display: block;
+}
+
+:host(.embedded) .feed-panel {
+  min-height: 0;
+  border: none;
+  border-radius: 0;
+}
+
+.detail-title {
+  font-size: 18px;
+  font-weight: 600;
 }
 
 .back-btn {
@@ -49,18 +43,18 @@
    REPLY INPUT SECTION
 ════════════════════════════════════════════════════════════ */
 .reply-input-section {
-  padding: 14px 24px;
-  border-bottom: 0.5px solid var(--border-color);
+  padding: 0 18px 16px;
+  border-bottom: 1px solid var(--border-color);
 }
 
-.reply-input-row {
+.reply-pill {
   display: flex;
+  align-items: center;
   gap: 12px;
-}
-
-.reply-input-thread-col {
-  width: 36px;
-  flex-shrink: 0;
+  padding: 6px 16px 6px 6px;
+  border: 1px solid var(--border-color);
+  border-radius: 25px;
+  background-color: var(--subtle-bg);
 }
 
 .reply-input-avatar {
@@ -68,69 +62,41 @@
   height: 36px;
   border-radius: 50%;
   object-fit: cover;
-}
-
-.reply-input-content {
-  flex: 1;
-  min-width: 0;
-}
-
-.reply-input-label {
-  color: var(--text-tertiary);
-  margin-bottom: 4px;
+  align-self: flex-start;
 }
 
 .reply-textarea {
-  width: 100%;
+  flex: 1;
+  min-width: 0;
+  max-height: 160px;
   background: none;
   border: none;
-  border-bottom: 1px solid transparent;
+  outline: none;
   color: var(--text-primary);
   font-family: inherit;
   resize: none;
-  padding: 6px 0;
-  box-sizing: border-box;
-  line-height: 1.5;
-  transition: border-color 0.2s;
-}
-
-.reply-textarea:focus {
-  outline: none;
-  border-bottom-color: var(--border-color);
+  field-sizing: content; /* tự cao thêm khi xuống dòng */
 }
 
 .reply-textarea::placeholder {
   color: var(--text-tertiary);
 }
 
-.reply-textarea.active {
-  border-bottom-color: var(--border-color);
-}
-
-.reply-input-actions {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin-top: 8px;
-}
-
-.reply-media-btns {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-
 .reply-media-btn {
+  display: flex;
   background: none;
   border: none;
   color: var(--text-tertiary);
   cursor: pointer;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 4px;
-  border-radius: 6px;
-  transition: color 0.15s;
+}
+
+.reply-media-btn.gif {
+  padding: 2px 3px;
+  border: 2px solid currentColor;
+  border-radius: 5px;
+  font-size: 9px;
+  font-weight: 800;
+  line-height: 12px;
 }
 
 .reply-media-btn:hover {
@@ -184,8 +150,7 @@
   display: flex;
   justify-content: space-between;
   align-items: center;
-  padding: 14px 24px;
-  border-bottom: 0.5px solid var(--border-color);
+  padding: 14px 24px 12px;
 }
 
 .filter-dropdown-container {
@@ -266,75 +231,55 @@
 }
 
 .reply-thread-wrapper {
+  /* Kích thước chung để đường kẻ luôn khớp tâm avatar */
+  --avatar-size: 36px;
+  --tree-indent: 42px;
+  padding: 2px 24px;
+  box-sizing: border-box;
+  border-bottom: 1px solid var(--border-color);
+}
+
+/* Mỗi cấp thụt vào một bậc */
+.tree-children {
+  --parent-size: 36px;
+  margin-left: var(--tree-indent);
+  animation: slideDown 0.2s ease-out;
+}
+
+/* Từ cấp 2, bình luận cha cũng dùng avatar nhỏ */
+.tree-children .tree-children {
+  --parent-size: 30px;
+}
+
+.tree-branch {
+  --avatar-size: 30px;
+  --avatar-center-y: 27px; /* lề trên của thẻ 12px + nửa avatar */
   position: relative;
-  border-bottom: 0.5px solid var(--border-color);
 }
 
-.reply-item-container {
-  width: 100%;
-}
-
-.reply-item-container app-post-card ::ng-deep .thread-post {
-  border-bottom: none !important;
-}
-
-/* ── Nested Toggle Row ── */
-.nested-toggle-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 4px 24px 14px 72px; /* Aligned with post text */
-  cursor: pointer;
-  color: var(--text-tertiary);
-  transition: color 0.15s;
-}
-
-.nested-toggle-row:hover {
-  color: var(--text-primary);
-}
-
-.nested-mini-avatars {
-  display: flex;
-  position: relative;
-  width: 38px;
-  height: 20px;
-  flex-shrink: 0;
-}
-
-.nested-mini-avatar {
-  width: 20px;
-  height: 20px;
-  border-radius: 50%;
-  object-fit: cover;
-  border: 1.5px solid var(--surface-bg);
+/* Nhánh cong từ trục của bình luận cha tới avatar câu trả lời */
+.tree-branch::before {
+  content: '';
   position: absolute;
   top: 0;
+  left: calc(var(--parent-size) / 2 - 1px - var(--tree-indent));
+  width: calc(var(--tree-indent) - var(--parent-size) / 2 - 3px);
+  height: var(--avatar-center-y);
+  box-sizing: border-box;
+  border-left: 2px solid var(--thread-line-color);
+  border-bottom: 2px solid var(--thread-line-color);
+  border-bottom-left-radius: 12px;
 }
 
-.nested-mini-avatar:nth-child(1) {
-  left: 0;
-  z-index: 3;
-}
-.nested-mini-avatar:nth-child(2) {
-  left: 9px;
-  z-index: 2;
-}
-.nested-mini-avatar:nth-child(3) {
-  left: 18px;
-  z-index: 1;
-}
-
-.nested-toggle-label {
-  flex: 1;
-  font-weight: 500;
-}
-
-/* ── Nested Replies Container ── */
-.nested-replies-container {
-  padding-left: 36px;
-  position: relative;
-  animation: slideDown 0.2s ease-out;
-  border-top: 0.5px solid rgba(128, 128, 128, 0.1);
+/* Trục chạy tiếp xuống câu trả lời kế; nhánh cuối thì dừng */
+.tree-branch:not(:last-child)::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: calc(var(--parent-size) / 2 - 1px - var(--tree-indent));
+  width: 2px;
+  background-color: var(--thread-line-color);
 }
 
 @keyframes slideDown {
@@ -348,28 +293,59 @@
   }
 }
 
-.nested-reply-row {
-  display: flex;
+/* ── Nested Toggle Row ── */
+.nested-toggle-row {
   position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 24px;
+  margin-bottom: 10px;
+  padding: 0 0 0 calc(var(--avatar-size) + 12px); /* thẳng cột chữ */
+  background: none;
+  border: none;
+  text-align: left;
+  font-family: inherit;
+  font-weight: 500;
+  cursor: pointer;
+  color: var(--text-tertiary);
+  transition: color 0.15s;
 }
 
-.nested-indent-line {
-  width: 2px;
-  background-color: var(--thread-line-color);
-  border-radius: 1px;
-  margin-left: 12px;
-  margin-right: 8px;
+.nested-toggle-row:hover {
+  color: var(--text-primary);
+}
+
+/* Nhánh cong vào nhóm avatar nhỏ khi thu gọn */
+.nested-toggle-row.collapsed::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: calc(var(--avatar-size) / 2 - 1px);
+  width: 24px;
+  height: 50%;
+  box-sizing: border-box;
+  border-left: 2px solid var(--thread-line-color);
+  border-bottom: 2px solid var(--thread-line-color);
+  border-bottom-left-radius: 12px;
+}
+
+.nested-mini-avatars {
+  display: flex;
   flex-shrink: 0;
-  align-self: stretch;
 }
 
-.nested-reply-content {
-  flex: 1;
-  min-width: 0;
+.nested-mini-avatar {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  object-fit: cover;
+  border: 1.5px solid var(--surface-bg);
 }
 
-.nested-reply-content app-post-card ::ng-deep .thread-post {
-  border-bottom: none !important;
+.nested-mini-avatar + .nested-mini-avatar {
+  margin-left: -8px;
 }
 
 /* ── No Replies ── */
@@ -643,14 +619,20 @@ body.light .modal-post-snippet {
 ════════════════════════════════════════════════════════════ */
 @media screen and (max-width: 767px) {
   .reply-input-section {
-    padding: 12px 16px;
+    padding: 0 12px 12px;
   }
 
   .post-filter-row {
     padding: 12px 16px;
   }
 
-  .nested-replies-container {
-    padding-left: 44px;
+  .reply-thread-wrapper {
+    --tree-indent: 28px;
+    padding: 4px 16px;
   }
+}
+
+/* Cột bình luận của trình xem ảnh hẹp như trên điện thoại */
+:host(.embedded) .reply-thread-wrapper {
+  --tree-indent: 28px;
 }

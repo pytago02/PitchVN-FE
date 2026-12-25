@@ -1,6 +1,7 @@
 import { Component, OnInit, signal, computed } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { ActivatedRoute, RouterModule } from '@angular/router';
+import { userLink } from '../../../shared/utils/post-display';
 import { MOCK_TOURNAMENTS, Tournament, TournamentStatus, TournamentTeam, TournamentMatch } from '../mock-tournament-data';
 import { MOCK_TEAMS as MOCK_TEAMS_CHALLENGE } from '../../../features/challenge-finder/mock-challenge-data';
 import { MOCK_PITCHES } from '../../../features/pitch-finder/mock-pitch-data';
@@ -59,6 +60,7 @@ export interface BracketRound {
   styleUrl: './tournament-detail.component.css'
 })
 export class TournamentDetailComponent implements OnInit {
+  readonly userLink = userLink;
   tournament = signal<Tournament | null>(null);
   isLoading = signal<boolean>(true);
   activeTab = signal<any>(0);

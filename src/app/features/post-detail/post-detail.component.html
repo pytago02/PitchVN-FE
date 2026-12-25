@@ -1,15 +1,19 @@
-<div class="detail-container">
+<div class="feed-layout">
+  <div class="feed-column">
 
+  @if (!embeddedPostId) {
   <!-- ─── Sticky Header ─── -->
-  <div class="detail-header">
+  <div class="feed-column-header">
     <button class="back-btn" (click)="goBack()" aria-label="Quay lại">
       <svg viewBox="0 0 24 24" fill="currentColor" width="22" height="22">
         <path d="M20 11H7.83l5.59-5.59L12 4l-8 8 8 8 1.41-1.41L7.83 13H20v-2z" />
       </svg>
     </button>
-    <h2 class="heading-xl">PitchVN</h2>
-    <div style="width: 22px"></div>
+    <h1 class="detail-title">Bài viết</h1>
   </div>
+  }
+
+  <div class="feed-panel">
 
   @if (isLoading) {
     <div class="skeleton-card" style="background: var(--surface-card); padding: 16px; border-radius: 12px; margin: 16px;">
@@ -26,44 +30,7 @@
 
   <!-- ─── Main Post ─── -->
   <div class="main-post">
-    <app-post-card [post]="post" [isDetail]="true"></app-post-card>
-  </div>
-
-  <!-- ─── Reply Input ─── -->
-  <div class="reply-input-section">
-    <div class="reply-input-row">
-      <div class="reply-input-thread-col">
-        <img src="https://i.pravatar.cc/150?u=me_user" alt="Avatar của tôi" class="reply-input-avatar" />
-      </div>
-      <div class="reply-input-content">
-        <div class="reply-input-label caption-sm">Trả lời {{ post.author.name }}...</div>
-        <textarea class="reply-textarea body-md" [(ngModel)]="replyText" placeholder="Viết bình luận của bạn..."
-          rows="2" [class.active]="replyText.length > 0"></textarea>
-
-        @if (replyText.length > 0) {
-        <div class="reply-input-actions">
-          <div class="reply-media-btns">
-            <button class="reply-media-btn" title="Thêm ảnh">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="18" height="18">
-                <rect x="3" y="3" width="18" height="18" rx="2" ry="2" />
-                <circle cx="8.5" cy="8.5" r="1.5" />
-                <polyline points="21 15 16 10 5 21" />
-              </svg>
-            </button>
-            <button class="reply-media-btn" title="Thêm GIF"
-              style="font-size:9px;font-weight:800;border:1.5px solid var(--text-tertiary);border-radius:4px;padding:2px 4px;">GIF</button>
-          </div>
-          <button class="reply-submit-btn caption-sm" [disabled]="!canSubmitReply" (click)="submitReply()">
-            @if (isSubmittingReply) {
-            <span class="spinner-sm"></span>
-            } @else {
-            Đăng
-            }
-          </button>
-        </div>
-        }
-      </div>
-    </div>
+    <app-post-card [post]="post" [isDetail]="true" [hideMedia]="!!embeddedPostId" (commented)="loadReplies(post.id.toString())"></app-post-card>
   </div>
 
   <!-- ─── Filter + Activity ─── -->
@@ -99,59 +66,73 @@
     </div>
   </div>
 
-  <!-- ─── Replies List with Nested Thread Lines ─── -->
+  <!-- ─── Reply Input ─── -->
+  <div class="reply-input-section">
+    <div class="reply-pill">
+      <img [src]="currentUserAvatar" alt="Avatar của bạn" class="reply-input-avatar" />
+      <textarea class="reply-textarea body-md" [(ngModel)]="replyText" [placeholder]="'Trả lời ' + post.author.name + '...'"
+        rows="1" aria-label="Viết bình luận"></textarea>
+      <button class="reply-media-btn" title="Thêm ảnh">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="20" height="20">
+          <rect x="3" y="3" width="18" height="18" rx="4" />
+          <circle cx="8.5" cy="8.5" r="1.5" />
+          <polyline points="21 15 16 10 5 21" />
+        </svg>
+      </button>
+      <button class="reply-media-btn gif" title="Thêm GIF">GIF</button>
+      @if (replyText.length > 0) {
+      <button class="reply-submit-btn caption-sm" [disabled]="!canSubmitReply" (click)="submitReply()">
+        @if (isSubmittingReply) {
+        <span class="spinner-sm"></span>
+        } @else {
+        Đăng
+        }
+      </button>
+      }
+    </div>
+  </div>
+
+  <!-- ─── Cây bình luận ─── -->
+  <ng-template #commentNode let-reply let-isRoot="isRoot">
+    @let replyId = reply.id.toString();
+    @let children = reply.replies ?? [];
+    @let expanded = isReplyExpanded(replyId);
+    <app-post-card [post]="reply" [parentPostId]="post.id.toString()" [replyToId]="replyId" [postAuthorId]="post.author.id"
+      [connectNext]="children.length > 0" (commented)="onReplyCommented(replyId)"></app-post-card>
+
+    @if (children.length > 0) {
+    @if (expanded) {
+    <div class="tree-children">
+      @for (child of children; track child.id) {
+      <div class="tree-branch">
+        <ng-container *ngTemplateOutlet="commentNode; context: { $implicit: child, isRoot: false }"></ng-container>
+      </div>
+      }
+    </div>
+    }
+
+    @if (!expanded || isRoot || children.length > maxAutoExpanded) {
+    <button type="button" class="nested-toggle-row caption-sm" [class.collapsed]="!expanded"
+      [attr.aria-expanded]="expanded" (click)="toggleNestedReplies(replyId)">
+      @if (expanded) {
+      Ẩn câu trả lời
+      } @else {
+      <span class="nested-mini-avatars">
+        @for (child of children.slice(0, 3); track child.id) {
+        <img [src]="child.author.avatar" alt="" class="nested-mini-avatar" />
+        }
+      </span>
+      {{ reply.comments }} câu trả lời
+      }
+    </button>
+    }
+    }
+  </ng-template>
+
   <div class="replies-list">
     @for (reply of replies; track reply.id) {
     <div class="reply-thread-wrapper">
-
-      <!-- Top-level reply card -->
-      <div class="reply-item-container">
-        <app-post-card [post]="reply" [isDetail]="false"></app-post-card>
-
-        <!-- Show/Hide nested replies toggle -->
-        @if (hasNestedReplies(reply.id.toString())) {
-        <div class="nested-toggle-row" (click)="toggleNestedReplies(reply.id.toString())">
-          <div class="nested-mini-avatars">
-            @for (nr of getNestedReplies(reply.id.toString()); track nr.id; let i = $index) {
-            @if (i
-            < 3) { <img [src]="nr.author.avatar" [alt]="nr.author.name" class="nested-mini-avatar" />
-            }
-            }
-          </div>
-          <span class="nested-toggle-label caption-sm">
-            @if (isReplyExpanded(reply.id.toString())) {
-            Ẩn {{ getNestedReplies(reply.id.toString()).length }} câu trả lời
-            } @else {
-            {{ getNestedReplies(reply.id.toString()).length }} câu trả lời từ {{
-            getNestedReplies(reply.id.toString())[0]?.author.name }}
-            @if (getNestedReplies(reply.id.toString()).length > 1) {
-            và {{ getNestedReplies(reply.id.toString()).length - 1 }} người khác
-            }
-            }
-          </span>
-          <svg viewBox="0 0 24 24" fill="currentColor" width="14" height="14"
-            [style.transform]="isReplyExpanded(reply.id.toString()) ? 'rotate(180deg)' : 'none'"
-            style="transition: transform 0.2s; color: var(--text-tertiary)">
-            <path d="M7 10l5 5 5-5z" />
-          </svg>
-        </div>
-        }
-      </div>
-
-      <!-- Nested replies (expanded) -->
-      @if (isReplyExpanded(reply.id.toString())) {
-      <div class="nested-replies-container">
-        @for (nestedReply of getNestedReplies(reply.id.toString()); track nestedReply.id) {
-        <div class="nested-reply-row">
-          <div class="nested-indent-line"></div>
-          <div class="nested-reply-content">
-            <app-post-card [post]="nestedReply" [isDetail]="false"></app-post-card>
-          </div>
-        </div>
-        }
-      </div>
-      }
-
+      <ng-container *ngTemplateOutlet="commentNode; context: { $implicit: reply, isRoot: true }"></ng-container>
     </div>
     }
 
@@ -173,18 +154,24 @@
       <line x1="12" y1="8" x2="12" y2="12" />
       <line x1="12" y1="16" x2="12.01" y2="16" />
     </svg>
-    <p class="body-md">Bài viết không tồn tại hoặc đã bị xóa.</p>
+    <p class="body-md">Bài viết không tồn tại, đã bị xóa hoặc bạn không có quyền xem.</p>
     <button class="go-back-btn body-md" (click)="goBack()">Quay lại</button>
   </div>
   }
 
+  </div>
+  </div>
+
+  @if (!embeddedPostId) {
+  <app-feed-aside [authorId]="post?.author?.id"></app-feed-aside>
+  }
 </div>
 
 <!-- ══════════════════════════════════════════════════════
      PrimeNG Activity Modal
 ════════════════════════════════════════════════════════ -->
 <p-dialog [(visible)]="showActivityModal" [modal]="true" [draggable]="false" [resizable]="false" [showHeader]="false"
-  styleClass="custom-activity-modal" [dismissableMask]="true" maskStyleClass="custom-modal-mask">
+  styleClass="custom-activity-modal" [dismissableMask]="true" [blockScroll]="true" maskStyleClass="custom-modal-mask">
   <ng-template #headless>
     <div class="modal-content-inner">
       <div class="modal-header">
@@ -209,7 +196,7 @@
         <img [src]="post?.author?.avatar" class="snippet-avatar" />
         <div class="snippet-content">
           <div class="snippet-author">
-            <strong>{{ post?.author?.name }}</strong>
+            <a class="name-link" [routerLink]="userLink(post?.author?.id)" (click)="showActivityModal = false"><strong>{{ post?.author?.name }}</strong></a>
             <span class="snippet-time">{{ post?.time }}</span>
           </div>
           <div class="snippet-text body-md">{{ (post?.content ?? '') | slice:0:80 }}{{ (post?.content?.length ?? 0) > 80
@@ -290,6 +277,3 @@
     </div>
   </ng-template>
 </p-dialog>
-
-<!-- PrimeNG Toast -->
-<p-toast position="top-right" styleClass="custom-toast"></p-toast>

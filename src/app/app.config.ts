@@ -9,6 +9,8 @@ import { jwtInterceptor } from './core/interceptors/jwt.interceptor';
 
 import { routes } from './app.routes';
 
+import { MessageService } from 'primeng/api';
+import { ToastService } from './services/toast/toast.service';
 import { providePrimeNG } from 'primeng/config';
 import Aura from '@primeuix/themes/aura';
 
@@ -18,6 +20,7 @@ export const appConfig: ApplicationConfig = {
     provideRouter(routes),
     provideHttpClient(withInterceptors([jwtInterceptor])),
     provideAnimationsAsync(),
+    { provide: MessageService, useClass: ToastService },
     providePrimeNG({
       theme: {
         preset: Aura,

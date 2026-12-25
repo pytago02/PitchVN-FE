@@ -1,27 +1,30 @@
-import { Component, Input, OnInit, OnChanges, SimpleChanges, ViewChild } from '@angular/core';
+import { ChangeDetectorRef, Component, DestroyRef, EventEmitter, Input, OnInit, OnChanges, Output, SimpleChanges, ViewChild } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { Router } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
+import { finalize, forkJoin, take } from 'rxjs';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { SkeletonModule } from 'primeng/skeleton';
 
 // PrimeNG
 import { DialogModule } from 'primeng/dialog';
 import { Popover, PopoverModule } from 'primeng/popover';
-import { MenuModule } from 'primeng/menu';
-import { ToastModule } from 'primeng/toast';
+import { Menu, MenuModule } from 'primeng/menu';
 import { MessageService, SharedModule } from 'primeng/api';
-import { CarouselModule } from 'primeng/carousel';
-import { GalleryModule } from 'primeng/gallery';
 
-import { Replay } from '@primeicons/angular/replay';
-import { Refresh } from '@primeicons/angular/refresh';
-import { SearchPlus } from '@primeicons/angular/search-plus';
-import { SearchMinus } from '@primeicons/angular/search-minus';
-import { Times } from '@primeicons/angular/times';
-
-import { Post, MOCK_USERS } from '../../../features/feed/mock-feed-data';
+import { Post } from '../../../features/feed/mock-feed-data';
+import { RepostTag } from '../../utils/feed-entries';
+import { avatarFor, userLink } from '../../utils/post-display';
+import { PostVisibility, visibilityLabel } from '../../utils/post-visibility';
+import { VisibilityIconComponent } from '../visibility-icon/visibility-icon.component';
+import { VisibilityOptionsComponent } from '../visibility-options/visibility-options.component';
+import { ComposeService } from '../compose-dialog/compose.service';
+import { DeletePostService } from '../delete-post-dialog/delete-post.service';
+import { QuotedPostComponent } from '../quoted-post/quoted-post.component';
+import { MediaViewerService } from '../media-viewer/media-viewer.service';
 import { PostService } from '../../../services/post/post.service';
 import { AuthService } from '../../../services/auth/auth.service';
+import { RepostService } from '../../../services/repost/repost.service';
 
 @Component({
   selector: 'app-post-card',
@@ -29,39 +32,71 @@ import { AuthService } from '../../../services/auth/auth.service';
   imports: [
     CommonModule,
     FormsModule,
+    RouterLink,
     DialogModule,
     PopoverModule,
     MenuModule,
-    ToastModule,
     SharedModule,
-    CarouselModule,
-    GalleryModule,
     SkeletonModule,
-    Replay, Refresh, SearchPlus, SearchMinus, Times
+    QuotedPostComponent,
+    VisibilityIconComponent,
+    VisibilityOptionsComponent,
   ],
-  providers: [MessageService],
   templateUrl: './post-card.component.html',
   styleUrls: ['./post-card.component.css'],
 })
 export class PostCardComponent implements OnInit, OnChanges {
+  readonly userLink = userLink;
+  readonly visibilityLabel = visibilityLabel;
+  readonly guestAvatar = avatarFor();
+
   @Input() post: any;
   @Input() isDetail: boolean = false;
   @Input() isLoading: boolean = false;
+  /** Trong trình xem ảnh: ảnh đã hiện bên cạnh nên không lặp lại trong bài. */
+  @Input() hideMedia = false;
+  /** Đặt khi thẻ này là một bình luận: id bài viết gốc và id bình luận được trả lời. */
+  @Input() parentPostId?: string;
+  @Input() replyToId?: string;
+  /** Bình luận: chủ bài viết gốc, người được xoá mọi bình luận trong bài. */
+  @Input() postAuthorId?: string;
+  /** Bình luận: kẻ đường nối xuống câu trả lời ngay bên dưới. */
+  @Input() connectNext = false;
+  /** Đặt khi thẻ này là bài đăng lại: ai đã đăng lại và lúc nào. */
+  @Input() repost?: RepostTag;
+  /** Phát phần dữ liệu vừa đổi, vì một bài có thể hiện ở nhiều thẻ (bài gốc và bài đăng lại). */
+  @Output() postChange = new EventEmitter<Partial<Post>>();
+  /** Phát ra sau khi bình luận đã được lưu. */
+  @Output() commented = new EventEmitter<void>();
 
   // ViewChild for overlay panels
   @ViewChild('repostPanel') repostPanel!: Popover;
   @ViewChild('sharePanel') sharePanel!: Popover;
+  @ViewChild('visibilityPanel') visibilityPanel!: Popover;
+  @ViewChild('menu') menu!: Menu;
 
   // Current user
-  currentUser = MOCK_USERS['me'];
+  get currentUserAvatar(): string {
+    return avatarFor(this.authService.currentUserValue?.name);
+  }
 
   // Local reactive state (copy of post data)
   isLiked = false;
-  isReposted = false;
   likeCount = 0;
-  repostCount = 0;
   commentCount = 0;
   shareCount = 0;
+
+  get isReposted(): boolean {
+    return !!this.post?.id && this.repostService.isReposted(this.post.id.toString());
+  }
+
+  get repostCount(): number {
+    return (this.post?.id && this.repostService.count(this.post.id.toString())) ?? this.post?.reposts ?? 0;
+  }
+
+  get isOwnRepost(): boolean {
+    return !!this.repost && this.repost.userId === this.authService.currentUserValue?.id;
+  }
 
   // Like animation state
   likeAnimating = false;
@@ -69,18 +104,22 @@ export class PostCardComponent implements OnInit, OnChanges {
   // Reply Dialog
   showReplyDialog = false;
   replyText = '';
+  isSubmittingReply = false;
 
   // More Menu items (PrimeNG)
   moreMenuItems: any[] = [];
-
-  // Gallery preview state
-  openGallery = false;
 
   constructor(
     private router: Router,
     private messageService: MessageService,
     private postService: PostService,
-    private authService: AuthService
+    private authService: AuthService,
+    private repostService: RepostService,
+    private compose: ComposeService,
+    private deletePost: DeletePostService,
+    private mediaViewer: MediaViewerService,
+    private cdr: ChangeDetectorRef,
+    private destroyRef: DestroyRef
   ) { }
 
   ngOnInit() {
@@ -91,21 +130,25 @@ export class PostCardComponent implements OnInit, OnChanges {
   ngOnChanges(changes: SimpleChanges) {
     if (changes['post'] && !changes['post'].firstChange) {
       this.syncPostState();
+      this.buildMoreMenu();
     }
   }
 
   private syncPostState() {
     this.isLiked = this.post?.isLiked ?? false;
-    this.isReposted = this.post?.isReposted ?? false;
     this.likeCount = this.post?.likes ?? 0;
-    this.repostCount = this.post?.reposts ?? 0;
     this.commentCount = this.post?.comments ?? 0;
     this.shareCount = this.post?.shares ?? 0;
   }
 
+  private updatePost(patch: Partial<Post>) {
+    Object.assign(this.post, patch);
+    this.postChange.emit(patch);
+  }
+
   goToDetail() {
-    if (!this.isDetail && this.post?.id) {
-      this.router.navigate(['/post', this.post.id]).then(() => {
+    if (!this.isDetail && !this.parentPostId && this.post?.id) {
+      this.router.navigate(['/post', this.post.id], { state: { openedInApp: true } }).then(() => {
         window.scrollTo(0, 0);
       });
     }
@@ -114,7 +157,7 @@ export class PostCardComponent implements OnInit, OnChanges {
   // ── Like ──────────────────────────────────────────────────
   toggleLike(event: Event) {
     event.stopPropagation();
-    if (!this.post?.id) return;
+    if (!this.post?.id || !this.authService.requireLogin()) return;
 
     this.likeAnimating = true;
     setTimeout(() => (this.likeAnimating = false), 400);
@@ -126,6 +169,7 @@ export class PostCardComponent implements OnInit, OnChanges {
       this.isLiked = false;
       this.likeCount = Math.max(0, this.likeCount - 1);
       this.postService.unlikePost(this.post.id.toString()).subscribe({
+        next: () => this.updatePost({ isLiked: this.isLiked, likes: this.likeCount }),
         error: () => {
           this.isLiked = originalLiked;
           this.likeCount = originalCount;
@@ -136,6 +180,7 @@ export class PostCardComponent implements OnInit, OnChanges {
       this.isLiked = true;
       this.likeCount++;
       this.postService.likePost(this.post.id.toString()).subscribe({
+        next: () => this.updatePost({ isLiked: this.isLiked, likes: this.likeCount }),
         error: () => {
           this.isLiked = originalLiked;
           this.likeCount = originalCount;
@@ -145,42 +190,44 @@ export class PostCardComponent implements OnInit, OnChanges {
     }
   }
 
-  // ── Gallery ───────────────────────────────────────────────
-  activeGalleryIndex = 0;
-
-  get activeGalleryImage(): string {
-    return this.post?.images?.[this.activeGalleryIndex]?.url || '';
-  }
-
-  openGalleryPreview(event: Event, index: number) {
+  // ── Ảnh ───────────────────────────────────────────────────
+  openMedia(event: Event, index: number) {
     event.stopPropagation();
-    this.activeGalleryIndex = index;
-    this.openGallery = true;
-    document.body.style.overflow = 'hidden';
+    this.mediaViewer.open(this.post, index);
+    this.mediaViewer.closed.pipe(take(1), takeUntilDestroyed(this.destroyRef)).subscribe(() => this.refreshAfterViewer());
   }
 
-  closeGallery() {
-    this.openGallery = false;
-    document.body.style.overflow = '';
-  }
-
-  prevGalleryImage(event: Event) {
-    event.stopPropagation();
-    if (this.post?.images && this.activeGalleryIndex > 0) {
-      this.activeGalleryIndex--;
-    }
-  }
-
-  nextGalleryImage(event: Event) {
-    event.stopPropagation();
-    if (this.post?.images && this.activeGalleryIndex < this.post.images.length - 1) {
-      this.activeGalleryIndex++;
-    }
+  /** Lượt thích, bình luận có thể đã đổi trong trình xem ảnh. */
+  private refreshAfterViewer() {
+    const id = this.post.id.toString();
+    forkJoin([this.postService.getById(id), this.postService.isLiked(id)])
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: ([p, { isLiked }]) => {
+          this.updatePost({
+            isLiked,
+            likes: p['likesCount'] || 0,
+            comments: p['commentsCount'] || 0,
+            reposts: p['repostsCount'] || 0,
+            shares: p['sharesCount'] || 0,
+          });
+          this.syncPostState();
+          this.cdr.markForCheck();
+          this.commented.emit();
+        },
+        error: () => { /* giữ số liệu đang hiển thị */ }
+      });
   }
 
   // ── Reply ─────────────────────────────────────────────────
   openReplyDialog(event: Event) {
     event.stopPropagation();
+    // Ngoài bảng tin: mở chi tiết bài viết để xem và viết bình luận
+    if (!this.isDetail && !this.parentPostId) {
+      this.goToDetail();
+      return;
+    }
+    if (!this.authService.requireLogin()) return;
     this.replyText = '';
     this.showReplyDialog = true;
   }
@@ -191,15 +238,18 @@ export class PostCardComponent implements OnInit, OnChanges {
   }
 
   submitReply() {
-    if (!this.replyText.trim() || !this.post?.id) return;
-    
-    this.postService.commentPost(this.post.id.toString(), {
-      userId: this.authService.currentUserValue?.id || '00000000-0000-0000-0000-000000000001',
-      content: this.replyText
+    if (!this.replyText.trim() || !this.post?.id || this.isSubmittingReply) return;
+    this.isSubmittingReply = true;
+
+    this.postService.commentPost(this.parentPostId ?? this.post.id.toString(), {
+      content: this.replyText.trim(),
+      replyToId: this.replyToId
     }).subscribe({
       next: () => {
+        this.isSubmittingReply = false;
         this.commentCount++;
         this.closeReplyDialog();
+        this.commented.emit();
         this.messageService.add({
           severity: 'success',
           summary: 'Đã đăng',
@@ -208,6 +258,7 @@ export class PostCardComponent implements OnInit, OnChanges {
         });
       },
       error: () => {
+        this.isSubmittingReply = false;
         this.messageService.add({ severity: 'error', summary: 'Lỗi', detail: 'Không thể gửi bình luận.', life: 2000 });
       }
     });
@@ -219,51 +270,61 @@ export class PostCardComponent implements OnInit, OnChanges {
     this.repostPanel.toggle(event);
   }
 
+  /** Trả focus về nút đã mở menu; nếu không, thông báo hiện ra sẽ giành focus và làm trang nhảy. */
+  private closePanel(panel: Popover) {
+    panel.target?.focus({ preventScroll: true });
+    panel.hide();
+  }
+
   doRepost(event: Event) {
     event.stopPropagation();
-    this.repostPanel.hide();
-    if (!this.post?.id) return;
+    this.closePanel(this.repostPanel);
+    if (!this.post?.id || !this.authService.requireLogin()) return;
 
-    if (this.isReposted) {
-      this.isReposted = false;
-      this.repostCount = Math.max(0, this.repostCount - 1);
-      this.messageService.add({
-        severity: 'info',
-        summary: 'Đã bỏ đăng lại',
-        detail: 'Đã xóa bài đăng lại.',
+    const id = this.post.id.toString();
+    if (this.repostService.isPending(id)) return;
+
+    const reposted = !this.isReposted;
+    this.repostService.setReposted(id, reposted).subscribe({
+      next: () => this.messageService.add(reposted
+        ? { severity: 'success', summary: 'Đã đăng lại', detail: 'Bài viết đã được đăng lại!', life: 2000 }
+        : { severity: 'info', summary: 'Đã bỏ đăng lại', detail: 'Đã xóa bài đăng lại.', life: 2000 }),
+      error: () => this.messageService.add({
+        severity: 'error',
+        summary: 'Lỗi',
+        detail: reposted ? 'Không thể đăng lại.' : 'Không thể bỏ đăng lại.',
         life: 2000,
-      });
-      // Need an API to un-repost ideally, keeping optimistic update here
-    } else {
-      this.isReposted = true;
-      this.repostCount++;
-      
-      this.postService.repostPost(this.post.id.toString()).subscribe({
-        next: () => {
-          this.messageService.add({
-            severity: 'success',
-            summary: 'Đã đăng lại',
-            detail: 'Bài viết đã được đăng lại!',
-            life: 2000,
-          });
-        },
-        error: () => {
-          this.isReposted = false;
-          this.repostCount = Math.max(0, this.repostCount - 1);
-          this.messageService.add({ severity: 'error', summary: 'Lỗi', detail: 'Không thể đăng lại.', life: 2000 });
-        }
-      });
-    }
+      }),
+    });
   }
 
   doQuotePost(event: Event) {
     event.stopPropagation();
-    this.repostPanel.hide();
-    this.messageService.add({
-      severity: 'info',
-      summary: 'Trích dẫn',
-      detail: 'Tính năng trích dẫn bài viết sẽ sớm ra mắt!',
-      life: 2500,
+    this.closePanel(this.repostPanel);
+    if (this.post?.id) this.compose.open(this.post);
+  }
+
+  // ── Chế độ hiển thị ───────────────────────────────────────
+  isSavingVisibility = false;
+
+  changeVisibility(visibility: PostVisibility) {
+    this.closePanel(this.visibilityPanel);
+    if (this.isSavingVisibility || visibility === this.post.visibility) return;
+
+    this.isSavingVisibility = true;
+    this.postService.update(this.post.id.toString(), { visibility }).pipe(
+      finalize(() => {
+        this.isSavingVisibility = false;
+        this.cdr.markForCheck();
+      }),
+    ).subscribe({
+      next: () => this.messageService.add({
+        severity: 'success',
+        summary: 'Đã đổi chế độ hiển thị',
+        detail: visibilityLabel(visibility),
+        life: 2000,
+      }),
+      error: () => this.messageService.add({ severity: 'error', summary: 'Lỗi', detail: 'Không thể đổi chế độ hiển thị.', life: 2000 }),
     });
   }
 
@@ -275,7 +336,7 @@ export class PostCardComponent implements OnInit, OnChanges {
 
   copyLink(event: Event) {
     event.stopPropagation();
-    this.sharePanel.hide();
+    this.closePanel(this.sharePanel);
     const link = `https://pitchvn.com/post/${this.post?.id}`;
     navigator.clipboard
       .writeText(link)
@@ -300,7 +361,7 @@ export class PostCardComponent implements OnInit, OnChanges {
 
   shareToFacebook(event: Event) {
     event.stopPropagation();
-    this.sharePanel.hide();
+    this.closePanel(this.sharePanel);
     this.trackShare();
     this.messageService.add({
       severity: 'info',
@@ -312,7 +373,7 @@ export class PostCardComponent implements OnInit, OnChanges {
 
   shareToInstagram(event: Event) {
     event.stopPropagation();
-    this.sharePanel.hide();
+    this.closePanel(this.sharePanel);
     this.trackShare();
     this.messageService.add({
       severity: 'info',
@@ -332,8 +393,32 @@ export class PostCardComponent implements OnInit, OnChanges {
   }
 
   // ── More Menu ─────────────────────────────────────────────
+  /** Người viết và admin được sửa, xoá bài viết hoặc bình luận. Backend cũng kiểm tra lại. */
+  get canEdit(): boolean {
+    const user = this.authService.currentUserValue;
+    return !!user && !!this.post && (user.role === 'admin' || user.id === this.post.author?.id);
+  }
+
+  private get canDelete(): boolean {
+    const userId = this.authService.currentUserValue?.id;
+    return this.canEdit || (!!userId && userId === this.postAuthorId);
+  }
+
+  /** Trả focus về nút ⋯ trước khi mở hộp thoại, vì mục vừa bấm trong menu sẽ biến mất. */
+  private focusMenuButton() {
+    this.menu.target?.focus({ preventScroll: true });
+  }
+
   private buildMoreMenu() {
     this.moreMenuItems = [
+      ...(this.canEdit ? [{
+        label: 'Chỉnh sửa',
+        icon: 'pi pi-pencil',
+        command: () => {
+          this.focusMenuButton();
+          this.compose.edit(this.post, !!this.parentPostId);
+        },
+      }] : []),
       {
         label: 'Lưu',
         icon: 'pi pi-bookmark',
@@ -361,6 +446,19 @@ export class PostCardComponent implements OnInit, OnChanges {
         styleClass: 'menu-item-danger',
         command: () => this.reportPost(),
       },
+      ...(this.canDelete ? [{
+        label: 'Xóa',
+        icon: 'pi pi-trash',
+        styleClass: 'menu-item-danger',
+        command: () => {
+          this.focusMenuButton();
+          this.deletePost.target.set({
+            id: this.post.id.toString(),
+            isComment: !!this.parentPostId,
+            hasReplies: this.commentCount > 0,
+          });
+        },
+      }] : []),
     ];
   }
 

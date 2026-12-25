@@ -1,0 +1,21 @@
+@if (shown().length > 0) {
+<section>
+  <h2 class="section-title">{{ heading() }}</h2>
+  @for (player of shown(); track player.userId) {
+  <div class="player-item">
+    <a [routerLink]="userLink(player.userId)" tabindex="-1"><img [src]="player.avatar" [alt]="player.name" /></a>
+    <div class="player-info">
+      <div class="player-head">
+        <div>
+          <a class="heading-lg name-link" [routerLink]="userLink(player.userId)">{{ player.username }}</a>
+          <p class="body-base muted">{{ player.name }}</p>
+        </div>
+        <app-follow-button [userId]="player.userId" [name]="player.username" (followersCountChange)="setFollowers(player.userId, $event)" />
+      </div>
+      <p class="body-base clamp">{{ player.bio }}</p>
+      <p class="body-base muted">{{ player.followers }} người theo dõi</p>
+    </div>
+  </div>
+  }
+</section>
+}

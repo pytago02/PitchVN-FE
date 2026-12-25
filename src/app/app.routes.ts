@@ -70,6 +70,20 @@ export const routes: Routes = [
           ),
       },
       {
+        path: 'profile/:id',
+        loadComponent: () =>
+          import('./features/user-page/user-page.component').then(
+            (m) => m.UserPageComponent
+          ),
+      },
+      {
+        path: 'doi-bong/:id',
+        loadComponent: () =>
+          import('./features/team-page/team-page.component').then(
+            (m) => m.TeamPageComponent
+          ),
+      },
+      {
         path: 'tin-nhan',
         loadComponent: () =>
           import('./features/chat/chat.component').then(

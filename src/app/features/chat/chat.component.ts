@@ -1,6 +1,12 @@
-import { Component, ElementRef, ViewChild, computed, signal } from '@angular/core';
+import { Component, ElementRef, ViewChild, computed, inject, signal } from '@angular/core';
+import { ActivatedRoute, RouterLink } from '@angular/router';
+import { catchError, forkJoin, of } from 'rxjs';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
+
+import { PlayerProfileService } from '../../services/playerprofile/playerprofile.service';
+import { UserService } from '../../services/user/user.service';
+import { avatarFor, userLink } from '../../shared/utils/post-display';
 
 // PrimeNG Standalone Modules
 import { DialogModule } from 'primeng/dialog';
@@ -17,11 +23,12 @@ import {
 @Component({
   selector: 'app-chat',
   standalone: true,
-  imports: [CommonModule, FormsModule, DialogModule, InputTextModule],
+  imports: [CommonModule, RouterLink, FormsModule, DialogModule, InputTextModule],
   templateUrl: './chat.component.html',
   styleUrls: ['./chat.component.css']
 })
 export class ChatComponent {
+  readonly userLink = userLink;
   // ── Scroll container DOM ref ─────────────────────────────
   @ViewChild('messageHistoryScroll') private scrollContainer!: ElementRef;
 
@@ -34,6 +41,22 @@ export class ChatComponent {
   showInfoPanel = signal<boolean>(false);
   
   messageText = '';
+
+  constructor() {
+    // Nút "Nhắn tin" ở nơi khác mở trang này với ?with=<id người dùng>
+    const userId = inject(ActivatedRoute).snapshot.queryParamMap.get('with');
+    if (!userId) return;
+    forkJoin([
+      inject(UserService).getById(userId),
+      inject(PlayerProfileService).getByUserId(userId).pipe(catchError(() => of(null))),
+    ]).subscribe(([user, profile]) => this.startNewChat({
+      id: userId,
+      name: profile?.['name'] || user['username'],
+      handle: '@' + user['username'],
+      avatar: avatarFor(user['username']),
+      role: 'Cầu thủ',
+    }));
+  }
 
   // ── Computed: Filters Conversations (Inbox) ──────────────
   filteredConversations = computed<ChatConversation[]>(() => {
@@ -178,6 +201,7 @@ export class ChatComponent {
       // Create new ChatConversation structure
       const newConv: ChatConversation = {
         id: 'c_' + Date.now(),
+        userId: contact.id,
         name: contact.name,
         avatar: contact.avatar,
         type: contact.role === 'Đội bóng' ? 'group' : 'direct',

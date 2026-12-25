@@ -1,0 +1,79 @@
+:host {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+:host:empty {
+  display: none;
+}
+
+.muted {
+  color: var(--text-tertiary);
+}
+
+.identity {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.names {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.identity img {
+  width: 64px;
+  height: 64px;
+  border-radius: 50%;
+}
+
+.actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.message-btn {
+  padding: 5px 14px;
+  border: 1px solid var(--border-color);
+  border-radius: 10px;
+  color: var(--text-primary);
+  text-align: center;
+  text-decoration: none;
+}
+
+.message-btn:hover {
+  background-color: var(--subtle-bg);
+}
+
+.details {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  margin-top: 4px;
+  padding: 14px;
+  border: 1px solid var(--border-color);
+  border-radius: 14px;
+}
+
+.details dd {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+.details dd img {
+  flex-shrink: 0;
+  width: 26px;
+  height: 26px;
+  border-radius: 7px;
+}
+
+.team-name {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}

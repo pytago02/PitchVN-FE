@@ -1,0 +1,30 @@
+:host {
+  display: block;
+  width: 100%;
+}
+
+app-author-card {
+  padding: 24px;
+}
+
+.section-heading {
+  padding: 12px 24px;
+  border-top: 1px solid var(--border-color);
+  border-bottom: 1px solid var(--border-color);
+}
+
+.empty {
+  padding: 48px 24px;
+  color: var(--text-tertiary);
+  text-align: center;
+}
+
+@media screen and (max-width: 767px) {
+  app-author-card {
+    padding: 16px;
+  }
+
+  .section-heading {
+    padding: 12px 16px;
+  }
+}

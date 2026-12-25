@@ -6,10 +6,6 @@
     <p-skeleton class="thread-avatar" shape="circle" size="36px"
       style="margin-bottom: 8px; display: block;"></p-skeleton>
 
-    <!-- Đường line nối xuống replies -->
-    @if (!isDetail) {
-    <div class="thread-line"></div>
-    }
   </div>
 
   <!-- ─── Cột phải: Nội dung ─── -->
@@ -70,13 +66,40 @@
 
   </div>
 </article>
+} @else if (post.isDeleted) {
+<!-- Bình luận đã xoá, giữ chỗ cho các câu trả lời bên dưới -->
+<article class="thread-post comment deleted-comment" [class.connect-next]="connectNext">
+  <div class="thread-left">
+    <img [src]="guestAvatar" alt="" class="thread-avatar" />
+    @if (connectNext) {
+    <div class="thread-line"></div>
+    }
+  </div>
+  <div class="thread-right">
+    <p class="body-md">Bình luận này đã bị xóa.</p>
+  </div>
+</article>
 } @else {
-<article class="thread-post" (click)="goToDetail()" [class.clickable]="!isDetail">
+@if (repost; as r) {
+<div class="repost-tag body-base">
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" width="14" height="14"
+    stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+    <path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8M21 3v5h-5" />
+    <path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16M8 16H3v5" />
+  </svg>
+  <span class="repost-text"><a class="name-link" [routerLink]="userLink(r.userId)">{{ isOwnRepost ? 'Bạn' : r.name }}</a> đã đăng lại</span>
+  <span class="repost-time">{{ r.time }}</span>
+</div>
+}
+<article class="thread-post" [class.reposted-post]="!!repost" (click)="goToDetail()" [class.clickable]="!isDetail && !parentPostId"
+  [class.detail]="isDetail" [class.comment]="!!parentPostId" [class.connect-next]="connectNext">
   <!-- ─── Cột trái: Avatar + Thread Line ─── -->
   <div class="thread-left">
-    <img [src]="post.author.avatar" [alt]="post.author.name" class="thread-avatar" />
+    <a class="avatar-link" [routerLink]="userLink(post.author.id)" tabindex="-1" (click)="stopPropagation($event)">
+      <img [src]="post.author.avatar" [alt]="post.author.name" class="thread-avatar" />
+    </a>
     <!-- Đường line nối xuống replies -->
-    @if (!isDetail) {
+    @if (connectNext) {
     <div class="thread-line"></div>
     }
   </div>
@@ -84,40 +107,49 @@
   <!-- ─── Cột phải: Nội dung ─── -->
   <div class="thread-right">
 
-    <!-- Header: Tên + Badge + Thời gian + ⋯ Menu -->
+    <!-- Header: Tên › Sân · Thời gian, menu ⋯ bên phải -->
     <header class="thread-header" (click)="stopPropagation($event)">
-      <div class="author-info-row">
-        <div class="author-name-row">
-          <strong class="heading-lg">{{ post.author.name }}</strong>
-          @if (post.author.verified) {
-          <svg class="verified-icon" viewBox="0 0 24 24" fill="currentColor" width="16" height="16">
-            <path d="M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z" />
-          </svg>
-          }
-          <span class="badge caption-xs" [ngClass]="post.type">{{ post.typeLabel }}</span>
-        </div>
+      <div class="author-name-row">
+        <a class="heading-lg name-link author-name" [routerLink]="userLink(post.author.id)">{{ post.author.name }}</a>
+        @if (post.author.verified) {
+        <svg class="verified-icon" viewBox="0 0 24 24" fill="currentColor" width="16" height="16">
+          <path d="M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z" />
+        </svg>
+        }
         @if (post.location) {
-        <div class="author-location caption-xs">
-          <svg viewBox="0 0 24 24" fill="currentColor" width="10" height="10">
-            <path
-              d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5c-1.38 0-2.5-1.12-2.5-2.5s1.12-2.5 2.5-2.5 2.5 1.12 2.5 2.5-1.12 2.5-2.5 2.5z" />
-          </svg>
-          {{ post.location }}
-        </div>
+        <svg class="location-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" width="11"
+          height="11">
+          <path d="M9 5l7 7-7 7" />
+        </svg>
+        <span class="heading-lg post-location" [title]="post.location">{{ post.location }}</span>
+        }
+        <span class="time body-md">{{ post.time }}</span>
+        @if (post.visibility && !parentPostId) {
+        @if (canEdit) {
+        <button type="button" class="visibility-btn"
+          [title]="visibilityLabel(post.visibility) + ' · Bấm để đổi'"
+          [attr.aria-label]="'Ai được xem: ' + visibilityLabel(post.visibility) + '. Bấm để đổi'"
+          (click)="$event.stopPropagation(); visibilityPanel.toggle($event)">
+          <app-visibility-icon [value]="post.visibility" [size]="14" />
+        </button>
+        } @else {
+        <span class="time" role="img" [title]="visibilityLabel(post.visibility)" [attr.aria-label]="visibilityLabel(post.visibility)">
+          <app-visibility-icon [value]="post.visibility" [size]="14" />
+        </span>
+        }
+        }
+        @if (post.isPostAuthor) {
+        <span class="time body-md">· Tác giả</span>
         }
         @if (post.distanceKm) {
-        <div class="author-location caption-xs" style="margin-left: 8px;">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="10" height="10">
-            <polygon points="3 11 22 2 13 21 11 13 3 11" />
-          </svg>
-          Cách {{ post.distanceKm }} km
-        </div>
+        <span class="time body-md">· {{ post.distanceKm }} km</span>
+        }
+        @if (!parentPostId && post.type && post.type !== 'general') {
+        <span class="badge caption-xs" [ngClass]="post.type">{{ post.typeLabel }}</span>
         }
       </div>
 
       <div class="time-and-menu">
-        <span class="time body-md">{{ post.time }}</span>
-
         <!-- ⋯ More Menu (PrimeNG p-menu) -->
         <div class="more-menu-container">
           <button class="more-btn" (click)="$event.stopPropagation(); menu.toggle($event)" aria-label="Tùy chọn thêm">
@@ -134,35 +166,34 @@
 
     <!-- Body: Text Content -->
     <div class="thread-body">
+      @if (post.replyingTo) {
+      <div class="replying-to caption-sm">Trả lời <a class="name-link" [routerLink]="userLink(post.replyingToId)" (click)="stopPropagation($event)"><strong>{{ post.replyingTo }}</strong></a></div>
+      }
+      @if (post.content) {
       <p class="body-md content-text">{{ post.content }}</p>
+      }
 
       <!-- Media: Ảnh đơn -->
-      @if (post.images && post.images.length === 1) {
+      @if (!hideMedia && post.images && post.images.length === 1) {
       <div class="media-single" (click)="stopPropagation($event)">
         <img [src]="post.images[0].url" [alt]="post.images[0].alt || ''" class="thread-img-single cursor-pointer"
-          (click)="openGalleryPreview($event, 0)" />
+          (click)="openMedia($event, 0)" />
       </div>
       }
 
-      <!-- Media: Nhiều ảnh (Grid) -->
-      @if (post.images && post.images.length > 1) {
-      <div class="media-grid" [class.media-grid-2]="post.images.length === 2" (click)="stopPropagation($event)">
-        @for (img of post.images; track img.url; let i = $index) {
-        @if (i < 4) { <div class="media-grid-item" [class.has-more]="i === 3 && post.images.length > 4">
-          <img [src]="img.url" [alt]="img.alt || ''" class="thread-img-grid cursor-pointer"
-            (click)="openGalleryPreview($event, i)" />
-
-          @if (i === 3 && post.images.length > 4) {
-          <div class="more-overlay cursor-pointer" (click)="openGalleryPreview($event, i)">
-            +{{ post.images.length - 4 }}
-          </div>
-          }
+      <!-- Media: Nhiều ảnh (dải cuộn ngang) -->
+      @if (!hideMedia && post.images && post.images.length > 1) {
+      <div class="media-strip" (click)="stopPropagation($event)">
+        @for (img of post.images; track $index) {
+        <img [src]="img.url" [alt]="img.alt || ''" (click)="openMedia($event, $index)" />
+        }
       </div>
       }
+
+      @if (post.quotedPost !== undefined) {
+      <app-quoted-post [post]="post.quotedPost" />
       }
     </div>
-    }
-  </div>
 
   <!-- Action Bar -->
   <footer class="thread-actions" (click)="stopPropagation($event)">
@@ -184,51 +215,46 @@
     <button class="action-btn" (click)="openReplyDialog($event)" title="Trả lời">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="20" height="20">
         <path
-          d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z" />
+          d="M20.6 17a10 10 0 1 0-3.6 3.6L22 22z" stroke-linejoin="round" />
       </svg>
       @if (commentCount > 0) {
       <span class="action-count">{{ formatCount(commentCount) }}</span>
       }
     </button>
 
-    <!-- 🔁 Repost -->
+    <!-- 🔁 Repost (chỉ bài viết, không áp dụng cho bình luận) -->
+    @if (!parentPostId) {
     <button class="action-btn" [class.reposted]="isReposted" (click)="toggleRepostPanel($event)" title="Đăng lại">
       <svg viewBox="0 0 24 24" fill="none" [attr.stroke]="isReposted ? 'var(--brand-primary)' : 'currentColor'"
-        stroke-width="2" width="20" height="20">
-        <path d="M17 1l4 4-4 4" />
-        <path d="M3 11V9a4 4 0 0 1 4-4h14" />
-        <path d="M7 23l-4-4 4-4" />
-        <path d="M21 13v2a4 4 0 0 1-4 4H3" />
+        stroke-width="2" width="20" height="20" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8M21 3v5h-5" />
+        <path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16M8 16H3v5" />
       </svg>
       @if (repostCount > 0) {
       <span class="action-count" [class.reposted-count]="isReposted">{{ formatCount(repostCount) }}</span>
       }
     </button>
+    }
 
     <!-- 📤 Share -->
     <button class="action-btn" (click)="toggleSharePanel($event)" title="Chia sẻ">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="20" height="20">
-        <path d="M22 2L11 13" />
-        <path d="M22 2L15 22 11 13 2 9 22 2z" />
+        <path d="M3.5 4 21.5 12 3.5 20 6.5 12zM6.5 12H14" stroke-linejoin="round" />
       </svg>
+      @if (shareCount > 0) {
+      <span class="action-count">{{ formatCount(shareCount) }}</span>
+      }
     </button>
   </footer>
 
-  <!-- Stats + CTA Action Button -->
+  <!-- CTA Action Button -->
+  @if (post.action) {
   <div class="thread-footer-row" (click)="stopPropagation($event)">
-    <div class="thread-stats caption-sm">
-      @if (commentCount > 0 || likeCount > 0) {
-      {{ commentCount > 0 ? commentCount + ' trả lời' : '' }}
-      {{ commentCount > 0 && likeCount > 0 ? ' · ' : '' }}
-      {{ likeCount > 0 ? likeCount + ' lượt thích' : '' }}
-      }
-    </div>
-    @if (post.action) {
-    <button class="action-outline-btn caption-sm" [ngClass]="post.action.variant" (click)="stopPropagation($event)">
+    <button class="action-outline-btn caption-sm" [ngClass]="post.action.variant">
       {{ post.action.label }}
     </button>
-    }
   </div>
+  }
   </div>
 </article>
 }
@@ -254,6 +280,11 @@
       <span>Trích dẫn</span>
     </button>
   </div>
+</p-popover>
+
+<!-- Đổi chế độ hiển thị -->
+<p-popover #visibilityPanel styleClass="custom-overlay-panel" appendTo="body">
+  <app-visibility-options [value]="post?.visibility ?? 'public'" (picked)="changeVisibility($event)" />
 </p-popover>
 
 <!-- ══════════════════════════════════════════════════════
@@ -308,7 +339,7 @@
       <div class="reply-dialog-header">
         <button class="reply-cancel-btn body-md" (click)="closeReplyDialog()">Hủy</button>
         <span class="heading-lg">Trả lời</span>
-        <button class="reply-post-btn body-md" [disabled]="!replyText.trim()" (click)="submitReply()">Đăng</button>
+        <button class="reply-post-btn body-md" [disabled]="!replyText.trim() || isSubmittingReply" (click)="submitReply()">Đăng</button>
       </div>
 
       <!-- Original Post Preview -->
@@ -330,7 +361,7 @@
       <!-- Reply Input Area -->
       <div class="reply-compose-row">
         <div class="reply-compose-col">
-          <img [src]="currentUser.avatar" [alt]="currentUser.name" class="reply-compose-avatar" />
+          <img [src]="currentUserAvatar" alt="Avatar của bạn" class="reply-compose-avatar" />
         </div>
         <div class="reply-compose-content">
           <div class="reply-to-label caption-sm">Trả lời {{ post?.author?.name }}...</div>
@@ -362,56 +393,3 @@
     </div>
   </ng-template>
 </p-dialog>
-
-<!-- PrimeNG Toast -->
-<p-toast position="bottom-center" styleClass="custom-toast"></p-toast>
-
-<!-- ══════════════════════════════════════════════════════
-     PrimeNG: Gallery for Image Preview
-════════════════════════════════════════════════════════ -->
-@if (openGallery) {
-<p-gallery styleClass="fixed inset-0 z-[9999] flex flex-col bg-black/90"
-  style="position: fixed; top: 0; left: 0; right: 0; bottom: 0; z-index: 9999; display: flex; flex-direction: column;">
-  <p-gallery-backdrop (click)="stopPropagation($event)"></p-gallery-backdrop>
-  <p-gallery-header class="justify-end gap-0.5" (click)="stopPropagation($event)">
-    <button pGalleryRotateLeft>
-      <svg data-p-icon="replay"></svg>
-    </button>
-    <button pGalleryRotateRight>
-      <svg data-p-icon="refresh"></svg>
-    </button>
-    <button pGalleryZoomIn>
-      <svg data-p-icon="search-plus"></svg>
-    </button>
-    <button pGalleryZoomOut>
-      <svg data-p-icon="search-minus"></svg>
-    </button>
-    <button class="p-gallery-action" (click)="closeGallery()">
-      <svg data-p-icon="times"></svg>
-    </button>
-  </p-gallery-header>
-  <p-gallery-content (click)="stopPropagation($event)"
-    style="position: relative; display: flex; align-items: center; justify-content: center;">
-    @if (activeGalleryIndex > 0) {
-    <button class="gallery-nav-btn prev" (click)="prevGalleryImage($event)">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" width="24" height="24">
-        <polyline points="15 18 9 12 15 6"></polyline>
-      </svg>
-    </button>
-    }
-
-    <p-gallery-item>
-      <img [src]="activeGalleryImage" alt="preview image"
-        style="max-width: 100vw; max-height: 100vh; object-fit: contain;" />
-    </p-gallery-item>
-
-    @if (activeGalleryIndex < (post?.images?.length || 0) - 1) { <button class="gallery-nav-btn next"
-      (click)="nextGalleryImage($event)">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" width="24" height="24">
-        <polyline points="9 18 15 12 9 6"></polyline>
-      </svg>
-      </button>
-      }
-  </p-gallery-content>
-</p-gallery>
-}

@@ -34,6 +34,13 @@ export class AuthService {
     this.showLoginPrompt$.next(true);
   }
 
+  /** Trả về true nếu đã đăng nhập; nếu chưa thì mở hộp thoại yêu cầu đăng nhập. */
+  public requireLogin(): boolean {
+    if (this.currentUserValue) return true;
+    this.promptLogin();
+    return false;
+  }
+
   public get currentUserValue(): User | null {
     return this.currentUserSubject.value;
   }

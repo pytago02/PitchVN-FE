@@ -139,7 +139,7 @@
                   <div class="name-cell">
                     <img [src]="item.avatar" [alt]="item.name" class="entity-avatar" />
                     <div class="name-info">
-                      <span class="heading-lg block-text">{{ item.name }}</span>
+                      <a class="heading-lg block-text name-link" [routerLink]="item.link ?? null" (click)="$event.stopPropagation()">{{ item.name }}</a>
                       <span class="caption-xs text-tertiary mobile-only">
                         {{ item.province }} • {{ item.matches }} trận
                       </span>

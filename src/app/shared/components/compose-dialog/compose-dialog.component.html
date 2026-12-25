@@ -1,0 +1,107 @@
+<p-dialog [visible]="compose.visible()" (visibleChange)="$event || close()" [modal]="true" [draggable]="false" [resizable]="false" [showHeader]="false"
+  styleClass="custom-compose-dialog" [dismissableMask]="true" maskStyleClass="custom-modal-mask" appendTo="body">
+  <ng-template #headless>
+    <div class="compose-dialog-inner">
+
+      <!-- Dialog Header -->
+      <div class="compose-header">
+        <button class="compose-cancel-btn body-md" (click)="close()">Hủy</button>
+        <span class="heading-lg">{{ title() }}</span>
+      </div>
+
+      <!-- Phần cuộn khi nội dung dài; tiêu đề và chân hộp thoại đứng yên -->
+      <div class="compose-body">
+
+      <!-- Author Row -->
+      <div class="compose-author-row">
+        <div class="compose-thread-col">
+          <img [src]="author().avatar" [alt]="author().name" class="compose-avatar" />
+          <div class="compose-thread-line"></div>
+        </div>
+        <div class="compose-content-col">
+          <div class="compose-author-name heading-lg">{{ author().name }}</div>
+
+          <!-- Textarea -->
+          <textarea class="compose-textarea body-md" [(ngModel)]="text" [placeholder]="compose.quoted() ? 'Thêm suy nghĩ của bạn (không bắt buộc)' : 'Có gì mới với bạn?'" rows="4"
+            [maxlength]="compose.isComment() ? null : charLimit + 100" autofocus></textarea>
+
+          @if (compose.editing(); as editing) {
+          @if (editing.images?.length) {
+          <div class="compose-images">
+            @for (img of editing.images; track $index) {
+            <img [src]="img.url" [alt]="img.alt || ''" />
+            }
+          </div>
+          }
+          } @else {
+          <!-- Media Action Buttons -->
+          <div class="compose-media-row">
+            <button class="compose-media-btn" title="Thêm ảnh/video">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="22" height="22">
+                <rect x="3" y="3" width="18" height="18" rx="2" ry="2" />
+                <circle cx="8.5" cy="8.5" r="1.5" />
+                <polyline points="21 15 16 10 5 21" />
+              </svg>
+            </button>
+            <button class="compose-media-btn gif-btn-compose" title="Thêm GIF">GIF</button>
+            <button class="compose-media-btn" title="Thêm emoji">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="22" height="22">
+                <circle cx="12" cy="12" r="10" />
+                <path d="M8 13s1.5 2 4 2 4-2 4-2" />
+                <line x1="9" y1="9" x2="9.01" y2="9" />
+                <line x1="15" y1="9" x2="15.01" y2="9" />
+              </svg>
+            </button>
+            <button class="compose-media-btn" title="Gắn thẻ vị trí">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="22" height="22">
+                <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z" />
+                <circle cx="12" cy="10" r="3" />
+              </svg>
+            </button>
+          </div>
+          }
+
+          @if (compose.quoted(); as quoted) {
+          <app-quoted-post [post]="quoted" [interactive]="false" />
+          }
+        </div>
+      </div>
+
+      </div>
+
+      <!-- Footer: Visibility + Char count + Đăng -->
+      <div class="compose-footer">
+        <div class="compose-visibility-container">
+          @if (!compose.isComment()) {
+          <button type="button" class="compose-visibility-btn body-md" title="Ai được xem bài viết này"
+            [attr.aria-expanded]="showVisibilityMenu()" (click)="showVisibilityMenu.set(!showVisibilityMenu())">
+            <app-visibility-icon [value]="visibility()" [size]="14" />
+            {{ visibilityLabel(visibility()) }}
+          </button>
+          @if (showVisibilityMenu()) {
+          <div class="visibility-dropdown">
+            <app-visibility-options [value]="visibility()" (picked)="selectVisibility($event)" />
+          </div>
+          }
+          }
+        </div>
+
+        <!-- Character counter -->
+        @if (text().length > 0 && !compose.isComment()) {
+        <div class="char-counter caption-sm" [class.near-limit]="text().length > charLimit * 0.8" [class.over-limit]="isOverLimit()">
+          {{ text().length }}/{{ charLimit }}
+        </div>
+        }
+        <button class="compose-post-btn" [disabled]="!canPost()" (click)="submit()"
+          [class.loading]="isPosting()">
+          @if (isPosting()) {
+          <span class="spinner"></span>
+          } @else {
+          {{ compose.editing() ? 'Lưu' : 'Đăng' }}
+          }
+        </button>
+      </div>
+
+    </div>
+  </ng-template>
+</p-dialog>

@@ -1,0 +1,130 @@
+/* Trên thanh điều hướng (tối đa 1000, đứng trước trong DOM), dưới menu và hộp thoại PrimeNG (từ 1001) */
+.viewer {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: flex;
+  background-color: #000;
+}
+
+.stage {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 76px 92px;
+}
+
+.stage img {
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+}
+
+.panel {
+  width: 424px;
+  flex-shrink: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border-left: 1px solid var(--border-color);
+  background-color: var(--surface-bg);
+}
+
+.panel[hidden] {
+  display: none;
+}
+
+.round-btn {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  border-radius: 50%;
+  background-color: rgba(30, 30, 30, 0.9);
+  color: #fff;
+  cursor: pointer;
+}
+
+.round-btn:hover:not(:disabled) {
+  background-color: rgba(60, 60, 60, 0.9);
+}
+
+.round-btn:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.round-btn svg {
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.round-btn svg.flipped {
+  transform: scaleX(-1);
+}
+
+.close {
+  top: 28px;
+  left: 28px;
+}
+
+.toggle {
+  top: 28px;
+  right: 28px;
+}
+
+.prev,
+.next {
+  top: calc(50% - 20px);
+}
+
+.prev {
+  left: 28px;
+}
+
+.next {
+  right: 28px;
+}
+
+/* Màn hình hẹp: ảnh ở trên, bài viết ở dưới */
+@media screen and (max-width: 900px) {
+  .viewer {
+    flex-direction: column;
+  }
+
+  .stage {
+    padding: 12px;
+  }
+
+  .panel {
+    width: 100%;
+    height: 50dvh;
+    border-left: none;
+  }
+
+  .close,
+  .toggle {
+    top: 12px;
+  }
+
+  .close,
+  .prev {
+    left: 12px;
+  }
+
+  .toggle,
+  .next {
+    right: 12px;
+  }
+}

@@ -1,6 +1,7 @@
 import { Component, computed, signal, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { RouterModule } from '@angular/router';
+import { userLink } from '../../../shared/utils/post-display';
 import { FormsModule } from '@angular/forms';
 import { MOCK_TOURNAMENTS, Tournament, TournamentStatus } from '../mock-tournament-data';
 import { TournamentService } from '../../../services/tournament/tournament.service';
@@ -29,6 +30,7 @@ import { TabsModule } from 'primeng/tabs';
   styleUrl: './tournament-list.component.css'
 })
 export class TournamentListComponent implements OnInit {
+  readonly userLink = userLink;
   tournaments = signal<Tournament[]>([]);
   isLoading = signal<boolean>(true);
 

@@ -73,7 +73,7 @@
           <!-- Organizer -->
           <div class="org-row">
             <img [src]="tournament.organizer.avatar" [alt]="tournament.organizer.name" class="org-avatar" />
-            <span class="caption-xs text-tertiary">{{ tournament.organizer.name }}</span>
+            <a class="caption-xs text-tertiary name-link" [routerLink]="userLink(tournament.organizer.id)" (click)="$event.stopPropagation()">{{ tournament.organizer.name }}</a>
           </div>
 
           <!-- Title -->
@@ -143,7 +143,7 @@
             </div>
             <div class="org-row">
               <img [src]="tournament.organizer.avatar" [alt]="tournament.organizer.name" class="org-avatar-sm" />
-              <span class="caption-sm text-tertiary">{{ tournament.organizer.name }}</span>
+              <a class="caption-sm text-tertiary name-link" [routerLink]="userLink(tournament.organizer.id)" (click)="$event.stopPropagation()">{{ tournament.organizer.name }}</a>
               <span class="dot-separator text-tertiary">•</span>
               <span class="rank-badge-inline">Hạng {{ tournament.minRank }}</span>
             </div>

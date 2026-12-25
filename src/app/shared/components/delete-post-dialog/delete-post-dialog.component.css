@@ -1,0 +1,53 @@
+::ng-deep .custom-delete-dialog {
+  width: 300px;
+  max-width: calc(100vw - 32px);
+  overflow: hidden;
+  background-color: var(--surface-bg) !important;
+  border: 1px solid var(--border-color) !important;
+  border-radius: 16px !important;
+}
+
+.delete-dialog {
+  color: var(--text-primary);
+  text-align: center;
+}
+
+.delete-dialog h2 {
+  padding: 24px 24px 0;
+}
+
+.delete-dialog p {
+  padding: 8px 24px 24px;
+  color: var(--text-secondary);
+}
+
+.buttons {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  border-top: 1px solid var(--border-color);
+}
+
+.buttons button {
+  padding: 14px;
+  background: none;
+  border: none;
+  color: inherit;
+  font-family: inherit;
+  cursor: pointer;
+}
+
+.buttons button:hover,
+.buttons button:focus-visible {
+  background-color: rgba(128, 128, 128, 0.1);
+  outline: none;
+}
+
+.buttons .delete {
+  border-left: 1px solid var(--border-color);
+  color: var(--danger);
+  font-weight: 700;
+}
+
+.buttons .delete:disabled {
+  opacity: 0.5;
+}
